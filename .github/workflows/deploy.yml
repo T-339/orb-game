@@ -20,8 +20,6 @@ env:
 jobs:
   backend:
     runs-on: ubuntu-latest
-    outputs:
-      anon: ${{ steps.keys.outputs.anon }}
     env:
       TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -62,13 +60,6 @@ jobs:
       - name: Deploy the push function
         run: supabase functions deploy push --project-ref "$REF" --no-verify-jwt --yes
 
-      - id: keys
-        name: Read the public app key
-        run: |
-          K=$(curl -sS --fail-with-body "https://api.supabase.com/v1/projects/$REF/api-keys" -H "Authorization: Bearer $TOKEN" \
-            | jq -r '(map(select(.name == "anon"))[0].api_key) // (map(select(.type == "publishable"))[0].api_key)')
-          if [ -z "$K" ] || [ "$K" = "null" ]; then echo "::error::Could not read the anon key"; exit 1; fi
-          echo "anon=$K" >> "$GITHUB_OUTPUT"
 
   pages:
     needs: backend
@@ -79,8 +70,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Write the app config
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          printf 'window.ORB_CONFIG = { url: "https://%s.supabase.co", key: "%s" };\n' "$REF" "${{ needs.backend.outputs.anon }}" > web/config.js
+          K=$(curl -sS --fail-with-body "https://api.supabase.com/v1/projects/$REF/api-keys" -H "Authorization: Bearer $TOKEN" \
+            | jq -r '(map(select(.name == "anon"))[0].api_key) // (map(select(.type == "publishable"))[0].api_key)')
+          if [ -z "$K" ] || [ "$K" = "null" ]; then echo "::error::Could not read the anon key"; exit 1; fi
+          printf 'window.ORB_CONFIG = { url: "https://%s.supabase.co", key: "%s" };\n' "$REF" "$K" > web/config.js
+          echo "config written (${#K} character key)"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
