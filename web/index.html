@@ -64,6 +64,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .toast{position:fixed;left:12px;right:12px;top:max(10px,env(safe-area-inset-top));background:#f3ead8;color:#1a1a1a;border-radius:18px;padding:12px 16px;box-shadow:0 8px 30px #0008;transform:translateY(-150%);transition:transform .35s ease;z-index:5;font-size:15px;text-align:left}
 .toast.show{transform:none}.toast b{display:block;font-size:13px;color:#6b5a3a}
 .online .proto{display:none!important}
+.lh{font-size:17px;margin:18px 0 6px}.lsmall{font-size:14px;color:var(--dim);margin:6px 0}
+.lplayers{list-style:none;padding:0;margin:0}.lplayers li{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.lplayers img,.lplayers .ph{width:40px;height:40px;border-radius:50%;object-fit:cover;background:#123540;flex:none;display:grid;place-items:center;font-weight:800}
+.lplayers .st{margin-left:auto;font-weight:700;font-size:14px}.lplayers .ok{color:var(--mint)}.lplayers .wait{color:var(--dim)}
+#lgDur button{flex:1 1 30%;min-width:0;padding:0 6px}#lgDur button.on{background:#ffd166;color:#2a1208;border-color:#ffd166}
+.lbtns button{flex:1 1 30%;min-width:0;padding:0 6px;font-size:15px}
+#lgReady.isready{background:var(--mint);color:#0b2229}
 .potgroup{font-size:14px;color:var(--dim);margin-top:2px}
 .joinui,.resultsui{position:fixed;inset:0;display:none;place-items:center;background:#0b2229f2;padding:20px;z-index:4;overflow-y:auto}
 .joinui.show,.resultsui.show{display:grid}
@@ -137,9 +144,24 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   <button id="jjoin" class="primary">Join game</button>
   <p class="or">or start a new one</p>
   <label for="jgname">Game name</label><input id="jgname" value="The Family" maxlength="40">
-  <label for="jdays">Round length in days</label><input id="jdays" type="number" value="7" min="1" max="60">
   <button id="jcreate">Start a new game</button>
   <p id="jerr"></p>
+</div></div>
+<div class="joinui" id="lobbyui"><div class="card">
+  <h1 id="lgTitle">Lobby</h1>
+  <p style="text-align:center;margin:0">Game code <b id="lgCode" style="letter-spacing:2px;color:#ffd166"></b></p>
+  <button id="lgInvite" class="primary">Invite the family</button>
+  <h2 class="lh">Players</h2>
+  <ul id="lgPlayers" class="lplayers"></ul>
+  <h2 class="lh">Game length</h2>
+  <div class="btns" id="lgDur"></div>
+  <p id="lgSpeed" class="lsmall"></p>
+  <h2 class="lh">You</h2>
+  <label for="lgMyName">Your name</label><input id="lgMyName" maxlength="24">
+  <div class="btns lbtns"><button id="lgPhoto">Selfie</button><button id="lgNotif">Notifications</button><button id="lgInstall">Install app</button></div>
+  <button id="lgReady" class="primary">I'm ready</button>
+  <p id="lgStatus" class="lsmall" style="text-align:center"></p>
+  <div class="btns lbtns"><button id="lgStart" hidden>Start now</button><button id="lgLeave">Leave</button></div>
 </div></div>
 <div class="resultsui" id="resultsui"><div class="card">
   <h1 id="resultsWinner">Round over</h1><ol id="resultsList"></ol>
@@ -892,6 +914,7 @@ async function netBoot() {
   } catch (e) { showJoin('Could not connect: ' + e.message); }
   setInterval(() => { if (ONLINE && document.visibilityState === 'visible') netRefresh().catch(() => {}); }, 15000);
   setInterval(checkForUpdate, 120000);
+  setInterval(() => { if (ONLINE && ONLINE.inLobby && document.visibilityState === 'visible') netRefresh().catch(() => {}); }, 4000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkForUpdate(); if (ONLINE) netRefresh().catch(() => {}); } });
 }
 
@@ -918,6 +941,13 @@ async function netRefresh(first) {
   NAMES.length = 0; NAMES.push('You', ...others.map(m => m.name));
   S.players = memberIds.length;
   [st.me, ...others].forEach((m, i) => loadMemberPhoto(m.photo, i));
+  const wasLobby = ONLINE.inLobby;
+  ONLINE.inLobby = !st.group.started;
+  if (ONLINE.inLobby) { renderLobby(); setTimeout(renderLobby, 800); }
+  else {
+    $('lobbyui').classList.remove('show');
+    if (wasLobby) { pot.pend = 0; pot.bank = 0; potClear('none'); goPot(); toast('Orb', 'The game has started. Now try to forget about it.'); }
+  }
   renderPotGroup();
   if (wasNull || first) subscribeEvents();
   if (st.group.ended) showResults();
@@ -940,11 +970,14 @@ async function loadMemberPhoto(path, i) {
 }
 
 function renderPotGroup() {
-  const g = ONLINE.group, ms = new Date(g.deadline) - Date.now();
-  const d = Math.max(0, Math.floor(ms / 86400000)), h = Math.max(0, Math.floor(ms % 86400000 / 3600000));
+  const g = ONLINE.group;
+  if (!g.started) { $('potgroup').textContent = g.name + ' · in the lobby'; return; }
+  const ms = Math.max(0, new Date(g.deadline) - Date.now()), d = Math.floor(ms / 86400000), h = Math.floor(ms % 86400000 / 3600000), m = Math.floor(ms % 3600000 / 60000);
+  const left = d ? d + 'd ' + h + 'h' : h ? h + 'h ' + m + 'm' : m + 'm';
   $('potgroup').textContent = g.name + ' · ' + ONLINE.members.length + (ONLINE.members.length === 1 ? ' player' : ' players') +
-    (g.ended ? ' · round over' : ' · ends in ' + (d ? d + 'd ' : '') + h + 'h');
+    (g.ended ? ' · round over' : ' · ends in ' + left);
 }
+setInterval(() => { if (ONLINE && ONLINE.group) renderPotGroup(); }, 20000);
 
 function subscribeEvents() {
   if (realtime) sbc.removeChannel(realtime);
@@ -955,6 +988,7 @@ function subscribeEvents() {
       if (ev.kind === 'cashed') { if (mode === 'pot' && !pot.busy) windAway(); else toast('Orb', 'You lost the game. Someone cashed in.'); setTimeout(netRefresh, 1500); }
       else if (ev.kind === 'caught') toast('Orb', who + ' has lost the game');
       else if (ev.kind === 'joined') { toast('Orb', who + ' joined the game'); netRefresh(); }
+      else if (ev.kind === 'ready' || ev.kind === 'started') netRefresh();
       else if (ev.kind === 'exploded') netRefresh();
       else if (ev.kind === 'ended') netRefresh();
     })
@@ -1048,6 +1082,55 @@ async function fireOnline(who) {
   $('pgPot2').onclick = goPot;
 }
 
+/* ----- lobby ----- */
+const DURS = [[60, '1 hour'], [180, '3 hours'], [1440, '1 day'], [4320, '3 days'], [10080, '7 days']];
+const fmtMins = m => m < 1.5 ? Math.max(1, Math.round(m * 60)) + ' seconds' : m < 90 ? Math.round(m) + ' minutes' : m < 36 * 60 ? (Math.round(m / 6) / 10) + ' hours' : Math.round(m / 1440) + ' days';
+function renderLobby() {
+  const g = ONLINE.group, me = ONLINE.me, admin = g.is_admin;
+  $('lobbyui').classList.add('show');
+  $('lgTitle').textContent = g.name;
+  $('lgCode').textContent = g.code;
+  $('lgPlayers').innerHTML = ONLINE.members.map(m => {
+    const im = m.photo && photoCache[m.photo] ? '<img alt="" src="' + photoCache[m.photo].src + '">' : '<span class="ph">' + esc((m.name || '?')[0].toUpperCase()) + '</span>';
+    return '<li>' + im + '<span>' + esc(m.name) + (m.id === me.id ? ' (you)' : '') + '</span>' +
+      (m.ready ? '<span class="st ok">Ready</span>' : '<span class="st wait">Not ready</span>') + '</li>';
+  }).join('');
+  const dur = Number(g.duration);
+  $('lgDur').innerHTML = DURS.map(([m, l]) => '<button data-m="' + m + '" class="' + (m === dur ? 'on' : '') + '"' + (admin ? '' : ' disabled') + '>' + l + '</button>').join('');
+  const fill = 60 * Number(g.cap) / Number(g.rate);
+  $('lgSpeed').textContent = (admin ? '' : 'Chosen by whoever started the game. ') + 'Pots fill in about ' + fmtMins(fill) +
+    '. An orb left too long goes off after ' + fmtMins(Number(g.stuck_hours) * 60) + '.' + (g.quiet ? ' No notifications 10pm to 8am.' : '');
+  if (document.activeElement !== $('lgMyName')) $('lgMyName').value = me.name;
+  $('lgNotif').hidden = !('Notification' in window && 'PushManager' in window) || (Notification.permission === 'granted' && localStorage.getItem('orbPushOK') === '1');
+  $('lgInstall').hidden = matchMedia('(display-mode: standalone)').matches;
+  $('lgReady').textContent = me.ready ? "Ready! (tap to undo)" : "I'm ready";
+  $('lgReady').classList.toggle('isready', !!me.ready);
+  const waiting = ONLINE.members.filter(m => !m.ready).map(m => m.id === me.id ? 'you' : m.name);
+  $('lgStatus').textContent = ONLINE.members.length < 2 ? 'Waiting for at least one more player. Send the invite!'
+    : waiting.length ? 'Starts when everyone is ready. Waiting for ' + waiting.join(', ') + '.' : 'Starting…';
+  $('lgStart').hidden = !(admin && ONLINE.members.length >= 2);
+}
+$('lgDur').addEventListener('click', async e => {
+  const m = e.target.dataset && e.target.dataset.m; if (!m || !ONLINE.group.is_admin) return;
+  try { await rpc('set_duration', { p_minutes: Number(m) }); await netRefresh(); } catch (err) { toast('Could not change it', err.message); }
+});
+$('lgReady').onclick = async () => {
+  try { const r = await rpc('set_ready', { p_ready: !ONLINE.me.ready }); await netRefresh(); } catch (e) { toast('Hmm', e.message); }
+};
+$('lgStart').onclick = async e => {
+  if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'Tap again to start without everyone'; return; }
+  try { await rpc('start_now'); await netRefresh(); } catch (err) { toast('Could not start', err.message); }
+};
+$('lgLeave').onclick = async e => {
+  if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'Tap again to leave'; return; }
+  await rpc('leave_group'); location.reload();
+};
+$('lgMyName').addEventListener('change', async () => { try { await rpc('set_profile', { p_name: $('lgMyName').value, p_photo: null }); netRefresh(); } catch (e) {} });
+$('lgInvite').onclick = () => invite();
+$('lgPhoto').onclick = () => $('jphoto2').click();
+$('lgNotif').onclick = () => enablePush().then(() => renderLobby());
+$('lgInstall').onclick = () => $('installBtn').onclick();
+
 /* ----- joining ----- */
 function showJoin(err) {
   $('joinui').classList.add('show');
@@ -1081,14 +1164,13 @@ async function doJoin(create) {
   try { localStorage.setItem('orbName', name); } catch (e) {}
   $('jerr').textContent = create ? 'Starting your game…' : 'Joining…';
   try {
-    if (create) await rpc('create_group', { p_group_name: $('jgname').value, p_player_name: name, p_days: Number($('jdays').value) || 7 });
+    if (create) await rpc('create_group', { p_group_name: $('jgname').value, p_player_name: name, p_minutes: 10080 });
     else await rpc('join_group', { p_code: $('jcode').value, p_player_name: name });
     const f = $('jphoto').files && $('jphoto').files[0];
     if (f) { try { await uploadMyPhoto(f); } catch (e) { flash('Photo not saved: ' + e.message); } }
     history.replaceState(null, '', location.pathname);
     await netRefresh(true);
     goPot();
-    if (create) setTimeout(invite, 600);
   } catch (e) { $('jerr').textContent = e.message; }
 }
 
@@ -1138,13 +1220,8 @@ function renderOnlineTune() {
   el.innerHTML = '<h2 style="margin-top:18px">This game</h2><p>Game code <b>' + esc(ONLINE.group.code) + '</b>' +
     (ONLINE.group.is_admin ? '. You started this game.' : '') + '</p><div class="btns">' +
     '<button id="myPhotoBtn">Change my photo</button>' +
-    (ONLINE.group.is_admin ? '<button id="fastBtn">Fast test speed</button><button id="normalBtn">Normal speed</button>' : '') +
     '<button id="leaveBtn">Leave this game</button></div>';
   $('myPhotoBtn').onclick = () => $('jphoto2').click();
-  if (ONLINE.group.is_admin) {
-    $('fastBtn').onclick = async () => { await rpc('admin_settings', { p: { pot_rate: 3600, wild_hours: 0.02, stuck_hours: 0.5 } }); toast('Fast test speed', 'Pots fill in minutes and wild orbs drop quickly.'); netRefresh(); };
-    $('normalBtn').onclick = async () => { await rpc('admin_settings', { p: { pot_rate: 120, wild_hours: 0.25, stuck_hours: 12 } }); toast('Normal speed', 'Pots take about 8 hours to fill.'); netRefresh(); };
-  }
   $('leaveBtn').onclick = async e => {
     if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'Tap again to leave'; return; }
     await rpc('leave_group'); location.reload();

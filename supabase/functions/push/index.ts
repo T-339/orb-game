@@ -46,6 +46,7 @@ Deno.serve(async (req) => {
       case "exploded": to = e.actor ? [e.actor] : []; title = "Your orb went off!"; body = "You left it too long. It cost you points and bounced to someone else."; break;
       case "joined": to = others; title = `${name} joined the game`; body = "Another player for the orb."; break;
       case "ended": to = members; title = "The round is over"; body = "Open Orb to see who won."; break;
+      case "started": to = members; title = "The game has started"; body = "Now try to forget about it."; break;
     }
     for (const s of (subs ?? []).filter((s) => to.includes(s.player))) {
       try {

@@ -74,6 +74,16 @@ create table if not exists public.push_subs(
   created_at timestamptz not null default now()
 );
 
+-- ---------- lobby columns (added after the first version) ----------
+alter table public.groups add column if not exists started_at timestamptz;
+alter table public.groups add column if not exists duration_minutes int not null default 10080;
+alter table public.groups alter column deadline drop not null;
+alter table public.groups alter column lock_at drop not null;
+alter table public.players add column if not exists ready boolean not null default false;
+update public.groups set started_at = created_at,
+       duration_minutes = greatest(10, round(extract(epoch from deadline - created_at) / 60))
+ where started_at is null and deadline is not null;
+
 -- Nobody reads or writes tables directly; everything goes through the functions below.
 alter table public.groups enable row level security;
 alter table public.players enable row level security;
@@ -106,6 +116,7 @@ create or replace function public._pending(p public.players, g public.groups) re
 language plpgsql stable security definer set search_path = public as $$
 declare hrs numeric; mult numeric := 1; nxt numeric;
 begin
+  if g.started_at is null then return 0; end if;
   hrs := greatest(0, extract(epoch from (least(now(), g.lock_at) - p.pending_since)) / 3600);
   select min(banked) into nxt from public.players where group_id = p.group_id and id <> p.id and banked > p.banked;
   if nxt is not null and p.banked < 0.9 * nxt
@@ -132,20 +143,95 @@ create or replace function public._code() returns text language sql volatile as 
 $$;
 
 -- ---------- joining ----------
-create or replace function public.create_group(p_group_name text, p_player_name text, p_days int default 7)
+drop function if exists public.create_group(text, text, int);
+create or replace function public.create_group(p_group_name text, p_player_name text, p_minutes int default 10080)
 returns json language plpgsql security definer set search_path = public as $$
-declare uid uuid := auth.uid(); gid uuid; c text; dl timestamptz;
+declare uid uuid := auth.uid(); gid uuid; c text;
 begin
   if uid is null then raise exception 'not signed in'; end if;
   if exists(select 1 from public.players where id = uid) then raise exception 'already in a game'; end if;
   loop c := public._code(); exit when not exists(select 1 from public.groups where code = c); end loop;
-  dl := now() + make_interval(days => greatest(1, least(60, coalesce(p_days, 7))));
-  insert into public.groups(code, name, created_by, deadline, lock_at)
-  values (c, left(coalesce(nullif(trim(p_group_name), ''), 'Orb'), 40), uid, dl,
-          dl - make_interval(secs => floor(random() * 86400)::int))
+  insert into public.groups(code, name, created_by, duration_minutes)
+  values (c, left(coalesce(nullif(trim(p_group_name), ''), 'Orb'), 40), uid, greatest(10, least(86400, coalesce(p_minutes, 10080))))
   returning id into gid;
+  perform public._apply_speed(gid);
   insert into public.players(id, group_id, name) values (uid, gid, left(trim(p_player_name), 24));
   return json_build_object('code', c);
+end $$;
+
+-- Game speed follows its length. A 7-day game: pots fill in ~8h, orbs go off after 12h ignored.
+-- A 1-hour game: pots fill in ~3 minutes, orbs go off after ~4 minutes. Quiet hours only for games of a day or more.
+create or replace function public._apply_speed(gid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare d numeric;
+begin
+  select duration_minutes / 60.0 into d from public.groups where id = gid;
+  update public.groups set
+    pot_rate = round(pot_cap / greatest(d / 21.0, 1 / 60.0), 2),
+    wild_hours = greatest(1 / 60.0, d / 672.0),
+    stuck_hours = greatest(3 / 60.0, d / 14.0),
+    immune_hours = greatest(1 / 60.0, d / 56.0),
+    quiet_start = case when d >= 24 then 22 else 0 end,
+    quiet_end = case when d >= 24 then 8 else 0 end
+  where id = gid;
+end $$;
+
+create or replace function public._start(gid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare g public.groups;
+begin
+  update public.groups set started_at = now(),
+         deadline = now() + make_interval(mins => duration_minutes),
+         lock_at = now() + make_interval(mins => duration_minutes)
+                   - make_interval(secs => floor(random() * least(86400, duration_minutes * 60 * 0.15))::int)
+   where id = gid and started_at is null
+  returning * into g;
+  if not found then return; end if;
+  perform public._apply_speed(gid);
+  update public.players set pending_base = 0, pending_since = now(), banked = 0, ready = true where group_id = gid;
+  insert into public.events(group_id, kind) values (gid, 'started');
+end $$;
+
+create or replace function public.set_ready(p_ready boolean) returns json
+language plpgsql security definer set search_path = public as $$
+declare p public.players; g public.groups;
+begin
+  p := public._me();
+  select * into g from public.groups where id = p.group_id;
+  if g.started_at is not null then return json_build_object('started', true); end if;
+  update public.players set ready = coalesce(p_ready, true) where id = p.id;
+  insert into public.events(group_id, kind, actor) values (g.id, 'ready', p.id);
+  if (select count(*) from public.players where group_id = g.id) >= 2
+     and not exists(select 1 from public.players where group_id = g.id and not ready) then
+    perform public._start(g.id);
+    return json_build_object('started', true);
+  end if;
+  return json_build_object('started', false);
+end $$;
+
+create or replace function public.start_now() returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.players; g public.groups;
+begin
+  p := public._me();
+  select * into g from public.groups where id = p.group_id;
+  if g.created_by <> p.id then raise exception 'only the game creator can start early'; end if;
+  if (select count(*) from public.players where group_id = g.id) < 2 then raise exception 'you need at least 2 players'; end if;
+  perform public._start(g.id);
+end $$;
+
+create or replace function public.set_duration(p_minutes int) returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.players; g public.groups;
+begin
+  p := public._me();
+  select * into g from public.groups where id = p.group_id;
+  if g.created_by <> p.id then raise exception 'only the game creator can change the length'; end if;
+  if g.started_at is not null then raise exception 'the game has already started'; end if;
+  update public.groups set duration_minutes = greatest(10, least(86400, p_minutes)) where id = g.id;
+  perform public._apply_speed(g.id);
+  update public.players set ready = false where group_id = g.id;   -- everyone re-confirms the new length
+  insert into public.events(group_id, kind, actor) values (g.id, 'ready', p.id);
 end $$;
 
 create or replace function public.join_group(p_code text, p_player_name text)
@@ -156,7 +242,7 @@ begin
   if exists(select 1 from public.players where id = uid) then raise exception 'already in a game'; end if;
   select * into g from public.groups where code = upper(trim(p_code));
   if not found then raise exception 'no game with that code'; end if;
-  if now() >= g.deadline then raise exception 'that game has finished'; end if;
+  if g.deadline is not null and now() >= g.deadline then raise exception 'that game has finished'; end if;
   if (select count(*) from public.players where group_id = g.id) >= 5 then raise exception 'that game is full'; end if;
   insert into public.players(id, group_id, name) values (uid, g.id, left(trim(p_player_name), 24));
   insert into public.events(group_id, kind, actor) values (g.id, 'joined', uid);
@@ -197,11 +283,13 @@ begin
     'now', now(),
     'me', json_build_object('id', p.id, 'name', p.name, 'photo', p.photo_path,
       'banked', round(p.banked), 'pending', round(public._pending(p, g), 2),
-      'inventory', p.inventory, 'can_fire', p.can_fire),
+      'inventory', p.inventory, 'can_fire', p.can_fire, 'ready', p.ready),
     'group', json_build_object('id', g.id, 'name', g.name, 'code', g.code, 'deadline', g.deadline,
-      'ended', now() >= g.deadline, 'rate', g.pot_rate, 'cap', g.pot_cap,
+      'started', g.started_at is not null, 'duration', g.duration_minutes,
+      'stuck_hours', g.stuck_hours, 'quiet', g.quiet_start <> g.quiet_end,
+      'ended', coalesce(now() >= g.deadline, false), 'rate', g.pot_rate, 'cap', g.pot_cap,
       'drain', g.drain_per_sec, 'penalty', g.wrong_penalty, 'is_admin', g.created_by = p.id),
-    'members', (select json_agg(json_build_object('id', id, 'name', name, 'photo', photo_path) order by joined_at)
+    'members', (select json_agg(json_build_object('id', id, 'name', name, 'photo', photo_path, 'ready', ready) order by joined_at)
                 from public.players where group_id = g.id));
 end $$;
 
@@ -213,6 +301,7 @@ begin
   select * into p from public.players where id = auth.uid() for update;
   if not found then raise exception 'not in a game'; end if;
   select * into g from public.groups where id = p.group_id;
+  if g.started_at is null then raise exception 'the game has not started yet'; end if;
   if now() >= g.deadline then raise exception 'the round is over'; end if;
   perform public._snapshot(g.id);
 
@@ -329,7 +418,7 @@ declare p public.players; g public.groups;
 begin
   p := public._me();
   select * into g from public.groups where id = p.group_id;
-  if now() < g.deadline then raise exception 'the round is not over yet'; end if;
+  if g.deadline is null or now() < g.deadline then raise exception 'the round is not over yet'; end if;
   perform public._snapshot(g.id);
   return (select json_agg(json_build_object('id', id, 'name', name, 'photo', photo_path,
             'score', round(coalesce(final_banked, banked))) order by coalesce(final_banked, banked) desc)
@@ -360,7 +449,7 @@ create or replace function public.tick() returns void
 language plpgsql security definer set search_path = public as $$
 declare g public.groups; b public.balls; alt uuid; last_ball timestamptz;
 begin
-  for g in select * from public.groups loop
+  for g in select * from public.groups where started_at is not null loop
     perform public._snapshot(g.id);
 
     if now() >= g.deadline then
@@ -409,7 +498,7 @@ update public.groups set wild_hours = 0.25 where wild_hours = 6;
 revoke all on all tables in schema public from anon, authenticated;
 grant select on public.events to authenticated;
 revoke execute on all functions in schema public from public, anon;
-grant execute on function public.create_group(text, text, int), public.join_group(text, text), public.leave_group(),
+grant execute on function public.create_group(text, text, int), public.set_ready(boolean), public.start_now(), public.set_duration(int), public.join_group(text, text), public.leave_group(),
   public.set_profile(text, text), public.save_push(text, text, text), public.my_state(), public.cash_in(),
   public.finish_ball(uuid, numeric, int, numeric, jsonb), public.fire(uuid[], text, numeric), public.results(),
   public.admin_settings(jsonb), public._my_group() to authenticated;
