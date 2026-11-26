@@ -1,0 +1,33 @@
+name: diag
+on:
+  push:
+    branches: [diag]
+env:
+  REF: odmqsdnfinymmemctqsk
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Game state (no names or scores)
+        run: |
+          q() { jq -n --arg s "$1" '{query:$s}' | curl -sS -X POST "https://api.supabase.com/v1/projects/$REF/database/query" \
+                -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d @- ; echo; }
+          echo "== groups"; q "select pot_rate, pot_cap, wild_hours, stuck_hours, (select count(*) from players p where p.group_id=g.id) players, now()-created_at age from groups g"
+          echo "== balls"; q "select status, sender is null as wild, modifier, created_at, opened_at, finished_at from balls order by created_at"
+          echo "== events"; q "select kind, count(*), sum(case when pushed then 1 else 0 end) pushed from events group by kind"
+          echo "== players"; q "select can_fire, inventory, (select count(*) from push_subs s where s.player=p.id) subs, immune_until is not null immune from players p"
+          echo "== push calls"; q "select status_code, left(content::text,200) body, error_msg, created from net._http_response order by created desc limit 8"
+          echo "== cron"; q "select status, left(return_message,150) msg, count(*) from cron.job_run_details group by 1,2 order by 3 desc limit 10"
+      - name: Server error logs
+        run: |
+          for SQL in \
+            "select timestamp, event_message from postgres_logs where parsed.error_severity in ('ERROR','FATAL') order by timestamp desc limit 25" \
+            "select timestamp, event_message from function_logs order by timestamp desc limit 25" \
+            "select timestamp, event_message from function_edge_logs order by timestamp desc limit 10"; do
+            echo "== $SQL"
+            curl -sS -G "https://api.supabase.com/v1/projects/$REF/analytics/endpoints/logs.all" -H "Authorization: Bearer $TOKEN" \
+              --data-urlencode "sql=$SQL" | jq -c '.result[]? | [.timestamp, (.event_message|tostring|.[0:300])]' | head -25
+          done
