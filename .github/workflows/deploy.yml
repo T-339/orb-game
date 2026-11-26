@@ -78,7 +78,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Write the app config
-        run: printf 'window.ORB_CONFIG = { url: "https://%s.supabase.co", key: "%s" };\n' "$REF" "${{ needs.backend.outputs.anon }}" > web/config.js
+        run: |
+          printf 'window.ORB_CONFIG = { url: "https://%s.supabase.co", key: "%s" };\n' "$REF" "${{ needs.backend.outputs.anon }}" > web/config.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
