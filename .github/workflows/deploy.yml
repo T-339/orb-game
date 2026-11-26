@@ -55,7 +55,7 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.4.0
 
       - name: Deploy the push function
         run: supabase functions deploy push --project-ref "$REF" --no-verify-jwt --yes
