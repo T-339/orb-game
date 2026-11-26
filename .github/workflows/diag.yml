@@ -15,10 +15,11 @@ jobs:
         run: |
           q() { jq -n --arg s "$1" '{query:$s}' | curl -sS -X POST "https://api.supabase.com/v1/projects/$REF/database/query" \
                 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d @- ; echo; }
-          echo "== reset to lobby"; q "select public._reset_group(id) from groups where started_at is not null"
           echo "== groups"; q "select created_at, started_at, duration_minutes, round(pot_rate) rate, deadline is not null has_deadline, (select count(*) from players p where p.group_id=g.id) players, (select count(*) filter (where ready) from players p where p.group_id=g.id) ready from groups g order by created_at"
           echo "== balls"; q "select status, sender is null as wild, modifier, created_at, opened_at, finished_at from balls order by created_at"
-          echo "== events"; q "select kind, count(*), sum(case when pushed then 1 else 0 end) pushed from events group by kind"
+          echo "== events"; q "select kind, count(*), sum(case when pushed then 1 else 0 end) pushed, min(created_at), max(created_at) from events group by kind"
+          echo "== events per minute (last hour)"; q "select date_trunc('minute', created_at) m, kind, count(*) from events where created_at > now() - interval '75 minutes' group by 1,2 order by 1 desc limit 40"
+          echo "== quiet now?"; q "select tz, quiet_start, quiet_end, extract(hour from now() at time zone tz) local_hour from groups"
           echo "== players"; q "select can_fire, inventory, (select count(*) from push_subs s where s.player=p.id) subs, immune_until is not null immune from players p"
           echo "== push calls"; q "select status_code, left(content::text,200) body, error_msg, created from net._http_response order by created desc limit 8"
           echo "== cron"; q "select status, left(return_message,150) msg, count(*) from cron.job_run_details group by 1,2 order by 3 desc limit 10"
