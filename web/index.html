@@ -77,7 +77,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 #resultsList{list-style:none;padding:0;margin:12px 0}#resultsList li{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}#resultsList span{margin-left:auto;font-weight:800;color:#ffd166}
 @media (prefers-reduced-motion:reduce){.drawer{transition:none}}
 </style>
-<script src="config.js"></script>
+<script>document.write('<script src="config.js?t='+Date.now()+'"><\/script>')</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -812,8 +812,8 @@ function potStep(dt){
   const G=potGeo(),now=performance.now()/1000;
   if(!pot.busy)pot.pend=Math.min(S.potCap,pot.pend+S.potRate*dt);
   const target=Math.floor(pot.pend/G.cv);
-  for(let k=0;k<5&&pot.count<target;k++){pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:G.ground*0.1-Math.random()*20,vy:60+Math.random()*80,r:Math.random()*6});pot.count++}
-  if(pot.pend>=S.potCap&&!pot.busy&&Math.random()<dt*7)pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:G.ground*0.1,vy:80,r:0});
+  for(let k=0;k<5&&pot.count<target;k++){pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:Math.max(250,G.ground*0.35)-Math.random()*20,vy:60+Math.random()*80,r:Math.random()*6});pot.count++}
+  if(pot.pend>=S.potCap&&!pot.busy&&Math.random()<dt*7)pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:Math.max(250,G.ground*0.35),vy:80,r:0});
   for(const c of pot.fall){c.vy+=1400*dt;c.y+=c.vy*dt;c.r+=dt*9}
   pot.fall=pot.fall.filter(c=>{const col=Math.max(0,Math.min(G.n-1,Math.floor(c.x/G.cw)));if(c.y<G.ground-(pot.h[col]|0)*G.ch)return true;settle(col,G);return false});
   for(const f of pot.flying){f.vy+=f.g*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.rot+=f.vr*dt;f.age+=dt}
@@ -842,7 +842,7 @@ function potDraw(){
   const gl=ctx.createRadialGradient(W/2,G.ground,10,W/2,G.ground,Math.max(80,pileH*1.6+60));gl.addColorStop(0,'#ffd16655');gl.addColorStop(1,'#ffd16600');
   ctx.fillStyle=gl;ctx.fillRect(0,0,W,H);
   // spout
-  const sy=G.ground*0.1;ctx.fillStyle='#b8862b';ctx.fillRect(W/2-14,sy-40,28,30);ctx.fillStyle='#f5c542';ctx.fillRect(W/2-18,sy-14,36,8);
+  const sy=Math.max(250,G.ground*0.35);ctx.fillStyle='#b8862b';ctx.fillRect(W/2-14,sy-40,28,30);ctx.fillStyle='#f5c542';ctx.fillRect(W/2-18,sy-14,36,8);
   if(!pot.busy&&pot.pend<S.potCap){ctx.fillStyle='#ffd166';for(let i=0;i<3;i++){const yy=sy+((now*160+i*40)%120);ctx.globalAlpha=1-((now*160+i*40)%120)/120;ctx.beginPath();ctx.ellipse(W/2,yy,2.5,4,0,0,7);ctx.fill()}ctx.globalAlpha=1}
   // floor
   ctx.fillStyle='#2a1d0c';ctx.fillRect(0,G.ground+G.ch,W,H-G.ground);
@@ -875,7 +875,8 @@ async function rpc(fn, args) {
 }
 
 async function netBoot() {
-  if (!(CFG.url && CFG.key && window.supabase)) return;   // offline prototype
+  if (!(CFG.url && CFG.key)) return;   // offline prototype
+  if (!window.supabase) { showJoin('Could not load the game library. Check your connection and reload.'); return; }
   sbc = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true, autoRefreshToken: true } });
   $('windbtn').hidden = true;
   try {
