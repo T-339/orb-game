@@ -1,0 +1,87 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  REF: odmqsdnfinymmemctqsk
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    outputs:
+      anon: ${{ steps.keys.outputs.anon }}
+    env:
+      TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the Supabase token is set
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::Add a repository secret called SUPABASE_ACCESS_TOKEN"; exit 1; fi
+
+      - name: Set up the database
+        run: |
+          q() {
+            jq -n --rawfile s "$1" '{query:$s}' > /tmp/body.json
+            curl -sS --fail-with-body -X POST "https://api.supabase.com/v1/projects/$REF/database/query" \
+              -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d @/tmp/body.json > /tmp/out.json \
+              || { cat /tmp/out.json; exit 1; }
+            echo "ran $1"
+          }
+          q supabase/01_schema.sql
+          sed "s/__REF__/$REF/g" supabase/02_platform.sql > /tmp/02.sql
+          q /tmp/02.sql
+          npx -y web-push@3.6.7 generate-vapid-keys --json > /tmp/v.json
+          jq -r '"insert into public.app_secrets values ('vapid_public', '" + .publicKey + "'), ('vapid_private', '" + .privateKey + "') on conflict (key) do nothing;"' /tmp/v.json > /tmp/v.sql
+          q /tmp/v.sql
+
+      - name: Turn on guest sign-in
+        run: |
+          curl -sS --fail-with-body -X PATCH "https://api.supabase.com/v1/projects/$REF/config/auth" \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            -d '{"external_anonymous_users_enabled": true}' > /dev/null
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Deploy the push function
+        run: supabase functions deploy push --project-ref "$REF" --no-verify-jwt
+
+      - id: keys
+        name: Read the public app key
+        run: |
+          K=$(curl -sS --fail-with-body "https://api.supabase.com/v1/projects/$REF/api-keys" -H "Authorization: Bearer $TOKEN" \
+            | jq -r '(map(select(.name == "anon"))[0].api_key) // (map(select(.type == "publishable"))[0].api_key)')
+          if [ -z "$K" ] || [ "$K" = "null" ]; then echo "::error::Could not read the anon key"; exit 1; fi
+          echo "anon=$K" >> "$GITHUB_OUTPUT"
+
+  pages:
+    needs: backend
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the app config
+        run: printf 'window.ORB_CONFIG = { url: "https://%s.supabase.co", key: "%s" };\n' "$REF" "${{ needs.backend.outputs.anon }}" > web/config.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - id: deploy
+        uses: actions/deploy-pages@v4

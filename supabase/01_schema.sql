@@ -1,0 +1,406 @@
+-- Orb game: tables, security and game logic.
+-- Run this whole file once in the Supabase SQL editor.
+
+-- ---------- tables ----------
+create table if not exists public.groups(
+  id uuid primary key default gen_random_uuid(),
+  code text unique not null,
+  name text not null,
+  created_by uuid not null,
+  created_at timestamptz not null default now(),
+  deadline timestamptz not null,
+  lock_at timestamptz not null,            -- secret: scores freeze here
+  snapshot_done boolean not null default false,
+  ended_notified boolean not null default false,
+  pot_rate numeric not null default 40,    -- pending points per hour
+  pot_cap numeric not null default 1000,
+  drain_per_sec numeric not null default 15,
+  wrong_penalty numeric not null default 50,
+  stuck_hours numeric not null default 12,
+  stuck_penalty numeric not null default 200,
+  wild_hours numeric not null default 6,
+  immune_hours numeric not null default 3,
+  quiet_start int not null default 22,
+  quiet_end int not null default 8,
+  tz text not null default 'Europe/London'
+);
+
+create table if not exists public.players(
+  id uuid primary key,                     -- the player's auth user id
+  group_id uuid not null references public.groups(id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 24),
+  photo_path text,
+  joined_at timestamptz not null default now(),
+  banked numeric not null default 0,
+  final_banked numeric,                    -- score at the secret lock
+  pending_base numeric not null default 0,
+  pending_since timestamptz not null default now(),
+  can_fire boolean not null default false,
+  inventory jsonb not null default '{}'::jsonb,
+  immune_until timestamptz,
+  streak int not null default 0
+);
+create index if not exists players_group on public.players(group_id);
+
+create table if not exists public.balls(
+  id uuid primary key default gen_random_uuid(),
+  group_id uuid not null references public.groups(id) on delete cascade,
+  target uuid not null references public.players(id) on delete cascade,
+  sender uuid references public.players(id) on delete set null,
+  modifier text,
+  status text not null default 'waiting' check (status in ('waiting','playing','solved','exploded')),
+  created_at timestamptz not null default now(),
+  opened_at timestamptz,
+  finished_at timestamptz
+);
+create index if not exists balls_target on public.balls(target, status);
+create index if not exists balls_group on public.balls(group_id, status);
+
+create table if not exists public.events(
+  id bigint generated always as identity primary key,
+  group_id uuid not null references public.groups(id) on delete cascade,
+  kind text not null,                      -- joined, cashed, caught, exploded, ended
+  actor uuid,
+  created_at timestamptz not null default now(),
+  pushed boolean not null default false
+);
+create index if not exists events_unpushed on public.events(pushed) where not pushed;
+
+create table if not exists public.push_subs(
+  endpoint text primary key,
+  player uuid not null references public.players(id) on delete cascade,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+
+-- Nobody reads or writes tables directly; everything goes through the functions below.
+alter table public.groups enable row level security;
+alter table public.players enable row level security;
+alter table public.balls enable row level security;
+alter table public.events enable row level security;
+alter table public.push_subs enable row level security;
+
+-- Players may watch their own group's events live (no scores in them).
+create or replace function public._my_group() returns uuid
+language sql stable security definer set search_path = public as $$
+  select group_id from public.players where id = auth.uid()
+$$;
+drop policy if exists "group events" on public.events;
+create policy "group events" on public.events for select to authenticated
+  using (group_id = public._my_group());
+
+-- ---------- helpers ----------
+create or replace function public._me() returns public.players
+language plpgsql stable security definer set search_path = public as $$
+declare p public.players;
+begin
+  select * into p from public.players where id = auth.uid();
+  if not found then raise exception 'not in a game'; end if;
+  return p;
+end $$;
+
+-- Pending points right now: grows at pot_rate per hour up to the cap, frozen at the secret lock.
+-- The last-placed player gets a hidden 25% boost while under 90% of the next player.
+create or replace function public._pending(p public.players, g public.groups) returns numeric
+language plpgsql stable security definer set search_path = public as $$
+declare hrs numeric; mult numeric := 1; nxt numeric;
+begin
+  hrs := greatest(0, extract(epoch from (least(now(), g.lock_at) - p.pending_since)) / 3600);
+  select min(banked) into nxt from public.players where group_id = p.group_id and id <> p.id and banked > p.banked;
+  if nxt is not null and p.banked < 0.9 * nxt
+     and not exists(select 1 from public.players where group_id = p.group_id and id <> p.id and banked <= p.banked) then
+    mult := 1.25;
+  end if;
+  return least(g.pot_cap, p.pending_base + g.pot_rate * hrs * mult);
+end $$;
+
+-- Freeze everyone's score the first time anything happens after the secret lock.
+create or replace function public._snapshot(gid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.groups set snapshot_done = true
+   where id = gid and not snapshot_done and now() >= lock_at;
+  if found then
+    update public.players set final_banked = banked where group_id = gid;
+  end if;
+end $$;
+
+create or replace function public._code() returns text language sql volatile as $$
+  select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 1 + floor(random() * 32)::int, 1), '')
+  from generate_series(1, 6)
+$$;
+
+-- ---------- joining ----------
+create or replace function public.create_group(p_group_name text, p_player_name text, p_days int default 7)
+returns json language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); gid uuid; c text; dl timestamptz;
+begin
+  if uid is null then raise exception 'not signed in'; end if;
+  if exists(select 1 from public.players where id = uid) then raise exception 'already in a game'; end if;
+  loop c := public._code(); exit when not exists(select 1 from public.groups where code = c); end loop;
+  dl := now() + make_interval(days => greatest(1, least(60, coalesce(p_days, 7))));
+  insert into public.groups(code, name, created_by, deadline, lock_at)
+  values (c, left(coalesce(nullif(trim(p_group_name), ''), 'Orb'), 40), uid, dl,
+          dl - make_interval(secs => floor(random() * 86400)::int))
+  returning id into gid;
+  insert into public.players(id, group_id, name) values (uid, gid, left(trim(p_player_name), 24));
+  return json_build_object('code', c);
+end $$;
+
+create or replace function public.join_group(p_code text, p_player_name text)
+returns json language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); g public.groups;
+begin
+  if uid is null then raise exception 'not signed in'; end if;
+  if exists(select 1 from public.players where id = uid) then raise exception 'already in a game'; end if;
+  select * into g from public.groups where code = upper(trim(p_code));
+  if not found then raise exception 'no game with that code'; end if;
+  if now() >= g.deadline then raise exception 'that game has finished'; end if;
+  if (select count(*) from public.players where group_id = g.id) >= 5 then raise exception 'that game is full'; end if;
+  insert into public.players(id, group_id, name) values (uid, g.id, left(trim(p_player_name), 24));
+  insert into public.events(group_id, kind, actor) values (g.id, 'joined', uid);
+  return json_build_object('code', g.code);
+end $$;
+
+create or replace function public.leave_group() returns void
+language plpgsql security definer set search_path = public as $$
+begin delete from public.players where id = auth.uid(); end $$;
+
+create or replace function public.set_profile(p_name text default null, p_photo text default null) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.players set
+    name = coalesce(left(nullif(trim(p_name), ''), 24), name),
+    photo_path = coalesce(p_photo, photo_path)
+  where id = auth.uid();
+end $$;
+
+create or replace function public.save_push(p_endpoint text, p_p256dh text, p_auth text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public._me();
+  insert into public.push_subs(endpoint, player, p256dh, auth) values (p_endpoint, auth.uid(), p_p256dh, p_auth)
+  on conflict (endpoint) do update set player = excluded.player, p256dh = excluded.p256dh, auth = excluded.auth;
+end $$;
+
+-- ---------- state (never reveals other players' scores, nominations or the lock) ----------
+create or replace function public.my_state() returns json
+language plpgsql security definer set search_path = public as $$
+declare p public.players; g public.groups;
+begin
+  select * into p from public.players where id = auth.uid();
+  if not found then return json_build_object('in_game', false); end if;
+  select * into g from public.groups where id = p.group_id;
+  return json_build_object(
+    'in_game', true,
+    'now', now(),
+    'me', json_build_object('id', p.id, 'name', p.name, 'photo', p.photo_path,
+      'banked', round(p.banked), 'pending', round(public._pending(p, g), 2),
+      'inventory', p.inventory, 'can_fire', p.can_fire),
+    'group', json_build_object('id', g.id, 'name', g.name, 'code', g.code, 'deadline', g.deadline,
+      'ended', now() >= g.deadline, 'rate', g.pot_rate, 'cap', g.pot_cap,
+      'drain', g.drain_per_sec, 'penalty', g.wrong_penalty, 'is_admin', g.created_by = p.id),
+    'members', (select json_agg(json_build_object('id', id, 'name', name, 'photo', photo_path) order by joined_at)
+                from public.players where group_id = g.id));
+end $$;
+
+-- ---------- cash in ----------
+create or replace function public.cash_in() returns json
+language plpgsql security definer set search_path = public as $$
+declare p public.players; g public.groups; b public.balls; pend numeric;
+begin
+  select * into p from public.players where id = auth.uid() for update;
+  if not found then raise exception 'not in a game'; end if;
+  select * into g from public.groups where id = p.group_id;
+  if now() >= g.deadline then raise exception 'the round is over'; end if;
+  perform public._snapshot(g.id);
+
+  -- a ball already in play (app closed mid-puzzle): resume it
+  select * into b from public.balls where target = p.id and status = 'playing' order by opened_at limit 1;
+  if found then
+    return json_build_object('caught', true, 'resumed', true, 'ball_id', b.id, 'modifier', b.modifier,
+                              'pending', round(p.pending_base, 2), 'banked', round(p.banked));
+  end if;
+
+  pend := public._pending(p, g);
+  select * into b from public.balls where target = p.id and status = 'waiting' order by created_at limit 1 for update;
+  if found then
+    update public.balls set status = 'playing', opened_at = now() where id = b.id;
+    update public.players set pending_base = pend / 2, pending_since = now() where id = p.id;
+    insert into public.events(group_id, kind, actor) values (g.id, 'caught', p.id);
+    return json_build_object('caught', true, 'resumed', false, 'ball_id', b.id, 'modifier', b.modifier,
+                             'pending', round(pend / 2, 2), 'banked', round(p.banked));
+  end if;
+
+  update public.players set banked = banked + pend, pending_base = 0, pending_since = now() where id = p.id;
+  -- everyone else loses their pot, except anyone mid-puzzle (their pot is in play)
+  update public.players o set pending_base = 0, pending_since = now()
+   where o.group_id = g.id and o.id <> p.id
+     and not exists(select 1 from public.balls where target = o.id and status = 'playing');
+  insert into public.events(group_id, kind, actor) values (g.id, 'cashed', p.id);
+  return json_build_object('caught', false, 'amount', round(pend), 'banked', round(p.banked + pend));
+end $$;
+
+-- ---------- finish a ball ----------
+create or replace function public.finish_ball(p_ball uuid, p_seconds numeric, p_wrong int, p_bonus numeric, p_drops jsonb default '{}'::jsonb)
+returns json language plpgsql security definer set search_path = public as $$
+declare p public.players; g public.groups; b public.balls; secs numeric; rate numeric; used numeric;
+        from_pend numeric; leftover numeric; nb numeric; inv jsonb; k text; v int;
+begin
+  select * into p from public.players where id = auth.uid() for update;
+  if not found then raise exception 'not in a game'; end if;
+  select * into g from public.groups where id = p.group_id;
+  select * into b from public.balls where id = p_ball and target = p.id and status = 'playing' for update;
+  if not found then raise exception 'no ball in play'; end if;
+  perform public._snapshot(g.id);
+
+  secs := greatest(1, least(3600, coalesce(p_seconds, 60)));
+  rate := g.drain_per_sec * (1 + p.banked / (g.pot_cap * 10));   -- hidden: leaders drain faster
+  if b.modifier = 'drain' then rate := rate * 2; end if;
+  used := rate * secs + greatest(0, least(50, coalesce(p_wrong, 0))) * g.wrong_penalty;
+  from_pend := least(p.pending_base, used);
+  leftover := p.pending_base - from_pend;
+  nb := greatest(0, p.banked - (used - from_pend)) + greatest(0, least(5000, coalesce(p_bonus, 0))) + leftover;
+
+  inv := p.inventory;
+  for k, v in select key, least(5, greatest(0, value::int)) from jsonb_each_text(coalesce(p_drops, '{}'::jsonb))
+              where key in ('invis','slippery','extra','jumpy','drain') loop
+    inv := jsonb_set(inv, array[k], to_jsonb(coalesce((inv ->> k)::int, 0) + v));
+  end loop;
+
+  update public.players set banked = nb, pending_base = 0, pending_since = now(), can_fire = true, inventory = inv
+   where id = p.id;
+  update public.balls set status = 'solved', finished_at = now() where id = b.id;
+  return json_build_object('banked', round(nb), 'used', round(used), 'leftover', round(leftover), 'inventory', inv);
+end $$;
+
+-- ---------- fire at someone ----------
+create or replace function public._target_ball(g public.groups, tgt uuid, snd uuid, md text) returns void
+language plpgsql security definer set search_path = public as $$
+declare s int;
+begin
+  insert into public.balls(group_id, target, sender, modifier) values (g.id, tgt, snd, md);
+  -- mercy rule: nominated twice in a row = immune for a while
+  update public.players set streak = case when id = tgt then streak + 1 else 0 end where group_id = g.id;
+  select streak into s from public.players where id = tgt;
+  if s >= 2 then
+    update public.players set immune_until = now() + make_interval(secs => (g.immune_hours * 3600)::int), streak = 0
+     where id = tgt;
+  end if;
+end $$;
+
+drop function if exists public.fire(uuid, text);
+create or replace function public.fire(p_targets uuid[], p_mod text default null, p_bonus numeric default 0)
+returns json language plpgsql security definer set search_path = public as $$
+declare p public.players; g public.groups; t public.players; alt uuid; tid uuid; out json[] := '{}'; redirected boolean;
+begin
+  select * into p from public.players where id = auth.uid() for update;
+  if not found then raise exception 'not in a game'; end if;
+  if not p.can_fire then raise exception 'your barrel is empty'; end if;
+  select * into g from public.groups where id = p.group_id;
+  if p_mod is not null then
+    if coalesce((p.inventory ->> p_mod)::int, 0) < 1 then raise exception 'you have no % banked', p_mod; end if;
+    update public.players set inventory = jsonb_set(inventory, array[p_mod], to_jsonb((inventory ->> p_mod)::int - 1)) where id = p.id;
+  end if;
+  -- gold pegs hit on the way down
+  update public.players set banked = banked + greatest(0, least(500, coalesce(p_bonus, 0))), can_fire = false where id = p.id;
+  foreach tid in array (select array(select distinct x from unnest(p_targets) x limit 2)) loop
+    select * into t from public.players where id = tid and group_id = g.id;
+    if not found then continue; end if;
+    redirected := false;
+    -- an immune target bounces the ball to someone else
+    if t.id <> p.id and t.immune_until > now() then
+      select id into alt from public.players
+       where group_id = g.id and id <> p.id and id <> t.id and (immune_until is null or immune_until <= now())
+       order by random() limit 1;
+      if alt is not null then select * into t from public.players where id = alt; redirected := true; end if;
+    end if;
+    perform public._target_ball(g, t.id, p.id, p_mod);
+    out := out || json_build_object('target', t.id, 'target_name', t.name, 'redirected', redirected, 'asked', tid);
+  end loop;
+  return array_to_json(out);
+end $$;
+
+-- ---------- results ----------
+create or replace function public.results() returns json
+language plpgsql security definer set search_path = public as $$
+declare p public.players; g public.groups;
+begin
+  p := public._me();
+  select * into g from public.groups where id = p.group_id;
+  if now() < g.deadline then raise exception 'the round is not over yet'; end if;
+  perform public._snapshot(g.id);
+  return (select json_agg(json_build_object('id', id, 'name', name, 'photo', photo_path,
+            'score', round(coalesce(final_banked, banked))) order by coalesce(final_banked, banked) desc)
+          from public.players where group_id = g.id);
+end $$;
+
+-- ---------- admin (game creator) ----------
+create or replace function public.admin_settings(p jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare me public.players; g public.groups;
+begin
+  me := public._me();
+  select * into g from public.groups where id = me.group_id;
+  if g.created_by <> me.id then raise exception 'only the game creator can change settings'; end if;
+  update public.groups set
+    pot_rate = coalesce((p ->> 'pot_rate')::numeric, pot_rate),
+    pot_cap = coalesce((p ->> 'pot_cap')::numeric, pot_cap),
+    drain_per_sec = coalesce((p ->> 'drain_per_sec')::numeric, drain_per_sec),
+    wild_hours = coalesce((p ->> 'wild_hours')::numeric, wild_hours),
+    stuck_hours = coalesce((p ->> 'stuck_hours')::numeric, stuck_hours),
+    quiet_start = coalesce((p ->> 'quiet_start')::int, quiet_start),
+    quiet_end = coalesce((p ->> 'quiet_end')::int, quiet_end)
+  where id = g.id;
+end $$;
+
+-- ---------- timers: run every minute ----------
+create or replace function public.tick() returns void
+language plpgsql security definer set search_path = public as $$
+declare g public.groups; b public.balls; alt uuid; last_ball timestamptz;
+begin
+  for g in select * from public.groups loop
+    perform public._snapshot(g.id);
+
+    if now() >= g.deadline then
+      if not g.ended_notified then
+        update public.groups set ended_notified = true where id = g.id;
+        insert into public.events(group_id, kind) values (g.id, 'ended');
+      end if;
+      continue;
+    end if;
+
+    -- stuck balls go off: cost the target, then bounce to someone else
+    for b in select * from public.balls where group_id = g.id
+               and ((status = 'waiting' and created_at < now() - make_interval(secs => (g.stuck_hours * 3600)::int))
+                 or (status = 'playing' and opened_at < now() - make_interval(secs => (g.stuck_hours * 3600)::int))) loop
+      update public.balls set status = 'exploded', finished_at = now() where id = b.id;
+      update public.players set banked = greatest(0, banked - g.stuck_penalty) where id = b.target;
+      insert into public.events(group_id, kind, actor) values (g.id, 'exploded', b.target);
+      select id into alt from public.players where group_id = g.id and id <> b.target
+        and (immune_until is null or immune_until <= now()) order by random() limit 1;
+      if alt is not null then perform public._target_ball(g, alt, null, b.modifier); end if;
+    end loop;
+
+    -- wild orbs: if nothing is moving for a while, drop one on a random player
+    if (select count(*) from public.players where group_id = g.id) >= 2
+       and not exists(select 1 from public.balls where group_id = g.id and status in ('waiting','playing')) then
+      select coalesce(max(coalesce(finished_at, created_at)), g.created_at) into last_ball from public.balls where group_id = g.id;
+      if last_ball < now() - make_interval(secs => (g.wild_hours * 3600)::int) then
+        select id into alt from public.players where group_id = g.id
+          and (immune_until is null or immune_until <= now()) order by random() limit 1;
+        if alt is not null then perform public._target_ball(g, alt, null, null); end if;
+      end if;
+    end if;
+  end loop;
+end $$;
+
+-- ---------- permissions ----------
+revoke all on all tables in schema public from anon, authenticated;
+grant select on public.events to authenticated;
+revoke execute on all functions in schema public from public, anon;
+grant execute on function public.create_group(text, text, int), public.join_group(text, text), public.leave_group(),
+  public.set_profile(text, text), public.save_push(text, text, text), public.my_state(), public.cash_in(),
+  public.finish_ball(uuid, numeric, int, numeric, jsonb), public.fire(uuid[], text, numeric), public.results(),
+  public.admin_settings(jsonb), public._my_group() to authenticated;
