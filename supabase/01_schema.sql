@@ -80,6 +80,8 @@ alter table public.groups add column if not exists duration_minutes int not null
 alter table public.groups alter column deadline drop not null;
 alter table public.groups alter column lock_at drop not null;
 alter table public.players add column if not exists ready boolean not null default false;
+alter table public.groups add column if not exists truce_target numeric;
+alter table public.groups add column if not exists truce_at timestamptz;
 update public.groups set started_at = created_at,
        duration_minutes = greatest(10, round(extract(epoch from deadline - created_at) / 60))
  where started_at is null and deadline is not null;
@@ -152,7 +154,7 @@ begin
   if exists(select 1 from public.players where id = uid) then raise exception 'already in a game'; end if;
   loop c := public._code(); exit when not exists(select 1 from public.groups where code = c); end loop;
   insert into public.groups(code, name, created_by, duration_minutes)
-  values (c, left(coalesce(nullif(trim(p_group_name), ''), 'Orb'), 40), uid, greatest(10, least(86400, coalesce(p_minutes, 10080))))
+  values (c, left(coalesce(nullif(trim(p_group_name), ''), 'Orb'), 40), uid, greatest(5, least(86400, coalesce(p_minutes, 10080))))
   returning id into gid;
   perform public._apply_speed(gid);
   insert into public.players(id, group_id, name) values (uid, gid, left(trim(p_player_name), 24));
@@ -167,9 +169,9 @@ declare d numeric;
 begin
   select duration_minutes / 60.0 into d from public.groups where id = gid;
   update public.groups set
-    pot_rate = round(pot_cap / greatest(d / 21.0, 1 / 60.0), 2),
+    pot_rate = round(pot_cap / greatest(d / 21.0, 0.5 / 60.0), 2),
     wild_hours = greatest(1 / 60.0, d / 672.0),
-    stuck_hours = greatest(3 / 60.0, d / 14.0),
+    stuck_hours = greatest(1 / 60.0, d / 14.0),
     immune_hours = greatest(1 / 60.0, d / 56.0),
     quiet_start = case when d >= 24 then 22 else 0 end,
     quiet_end = case when d >= 24 then 8 else 0 end
@@ -228,7 +230,7 @@ begin
   select * into g from public.groups where id = p.group_id;
   if g.created_by <> p.id then raise exception 'only the game creator can change the length'; end if;
   if g.started_at is not null then raise exception 'the game has already started'; end if;
-  update public.groups set duration_minutes = greatest(10, least(86400, p_minutes)) where id = g.id;
+  update public.groups set duration_minutes = greatest(5, least(86400, p_minutes)) where id = g.id;
   perform public._apply_speed(g.id);
   update public.players set ready = false where group_id = g.id;   -- everyone re-confirms the new length
   insert into public.events(group_id, kind, actor) values (g.id, 'ready', p.id);
@@ -285,7 +287,7 @@ begin
       'banked', round(p.banked), 'pending', round(public._pending(p, g), 2),
       'inventory', p.inventory, 'can_fire', p.can_fire, 'ready', p.ready),
     'group', json_build_object('id', g.id, 'name', g.name, 'code', g.code, 'deadline', g.deadline,
-      'started', g.started_at is not null, 'duration', g.duration_minutes,
+      'started', g.started_at is not null, 'duration', g.duration_minutes, 'truce', g.truce_target,
       'stuck_hours', g.stuck_hours, 'quiet', g.quiet_start <> g.quiet_end,
       'ended', coalesce(now() >= g.deadline, false), 'rate', g.pot_rate, 'cap', g.pot_cap,
       'drain', g.drain_per_sec, 'penalty', g.wrong_penalty, 'is_admin', g.created_by = p.id),
@@ -296,7 +298,7 @@ end $$;
 -- ---------- cash in ----------
 create or replace function public.cash_in() returns json
 language plpgsql security definer set search_path = public as $$
-declare p public.players; g public.groups; b public.balls; pend numeric;
+declare p public.players; g public.groups; b public.balls; pend numeric; broke numeric := 0;
 begin
   select * into p from public.players where id = auth.uid() for update;
   if not found then raise exception 'not in a game'; end if;
@@ -313,13 +315,25 @@ begin
   end if;
 
   pend := public._pending(p, g);
+  -- truce: cashing in before the agreed number costs you that number
+  if g.truce_target is not null then
+    update public.groups set truce_target = null, truce_at = null where id = g.id;
+    if pend < g.truce_target then
+      update public.players set banked = greatest(0, banked - g.truce_target) where id = p.id;
+      select * into p from public.players where id = p.id;
+      insert into public.events(group_id, kind, actor) values (g.id, 'truce_broken', p.id);
+      broke := round(g.truce_target);
+    else
+      insert into public.events(group_id, kind, actor) values (g.id, 'truce_over', p.id);
+    end if;
+  end if;
   select * into b from public.balls where target = p.id and status = 'waiting' order by created_at limit 1 for update;
   if found then
     update public.balls set status = 'playing', opened_at = now() where id = b.id;
     update public.players set pending_base = pend / 2, pending_since = now() where id = p.id;
     insert into public.events(group_id, kind, actor) values (g.id, 'caught', p.id);
     return json_build_object('caught', true, 'resumed', false, 'ball_id', b.id, 'modifier', b.modifier,
-                             'pending', round(pend / 2, 2), 'banked', round(p.banked));
+                             'pending', round(pend / 2, 2), 'banked', round(p.banked), 'broke_truce', broke);
   end if;
 
   update public.players set banked = banked + pend, pending_base = 0, pending_since = now() where id = p.id;
@@ -328,7 +342,7 @@ begin
    where o.group_id = g.id and o.id <> p.id
      and not exists(select 1 from public.balls where target = o.id and status = 'playing');
   insert into public.events(group_id, kind, actor) values (g.id, 'cashed', p.id);
-  return json_build_object('caught', false, 'amount', round(pend), 'banked', round(p.banked + pend));
+  return json_build_object('caught', false, 'amount', round(pend), 'banked', round(p.banked + pend), 'broke_truce', broke);
 end $$;
 
 -- ---------- finish a ball ----------
@@ -343,6 +357,10 @@ begin
   select * into b from public.balls where id = p_ball and target = p.id and status = 'playing' for update;
   if not found then raise exception 'no ball in play'; end if;
   perform public._snapshot(g.id);
+  if g.deadline is not null and now() >= g.deadline then
+    update public.balls set status = 'solved', finished_at = now() where id = b.id;
+    return json_build_object('over', true, 'banked', round(p.banked), 'used', 0, 'leftover', 0, 'inventory', p.inventory);
+  end if;
 
   secs := greatest(1, least(3600, coalesce(p_seconds, 60)));
   rate := g.drain_per_sec * (1 + p.banked / (g.pot_cap * 10));   -- hidden: leaders drain faster
@@ -350,7 +368,7 @@ begin
   used := rate * secs + greatest(0, least(50, coalesce(p_wrong, 0))) * g.wrong_penalty;
   from_pend := least(p.pending_base, used);
   leftover := p.pending_base - from_pend;
-  nb := greatest(0, p.banked - (used - from_pend)) + greatest(0, least(5000, coalesce(p_bonus, 0))) + leftover;
+  nb := greatest(0, p.banked - (used - from_pend)) + greatest(0, least(300, coalesce(p_bonus, 0))) + leftover;
 
   inv := p.inventory;
   for k, v in select key, least(5, greatest(0, value::int)) from jsonb_each_text(coalesce(p_drops, '{}'::jsonb))
@@ -388,12 +406,13 @@ begin
   if not found then raise exception 'not in a game'; end if;
   if not p.can_fire then raise exception 'your barrel is empty'; end if;
   select * into g from public.groups where id = p.group_id;
+  if g.deadline is not null and now() >= g.deadline then raise exception 'the round is over'; end if;
   if p_mod is not null then
     if coalesce((p.inventory ->> p_mod)::int, 0) < 1 then raise exception 'you have no % banked', p_mod; end if;
     update public.players set inventory = jsonb_set(inventory, array[p_mod], to_jsonb((inventory ->> p_mod)::int - 1)) where id = p.id;
   end if;
   -- gold pegs hit on the way down
-  update public.players set banked = banked + greatest(0, least(500, coalesce(p_bonus, 0))), can_fire = false where id = p.id;
+  update public.players set banked = banked + greatest(0, least(150, coalesce(p_bonus, 0))), can_fire = false where id = p.id;
   foreach tid in array (select array(select distinct x from unnest(p_targets) x limit 2)) loop
     select * into t from public.players where id = tid and group_id = g.id;
     if not found then continue; end if;
@@ -453,6 +472,7 @@ begin
     perform public._snapshot(g.id);
 
     if now() >= g.deadline then
+      update public.groups set truce_target = null where id = g.id and truce_target is not null;
       if not g.ended_notified then
         update public.groups set ended_notified = true where id = g.id;
         insert into public.events(group_id, kind) values (g.id, 'ended');
@@ -463,7 +483,7 @@ begin
     -- stuck balls go off: cost the target, then bounce to someone else
     for b in select * from public.balls where group_id = g.id
                and ((status = 'waiting' and created_at < now() - make_interval(secs => (g.stuck_hours * 3600)::int))
-                 or (status = 'playing' and opened_at < now() - make_interval(secs => (g.stuck_hours * 3600)::int))) loop
+                 or (status = 'playing' and opened_at < now() - greatest(interval '10 minutes', make_interval(secs => (g.stuck_hours * 3600)::int)))) loop
       update public.balls set status = 'exploded', finished_at = now() where id = b.id;
       update public.players set banked = greatest(0, banked - g.stuck_penalty) where id = b.target;
       insert into public.events(group_id, kind, actor) values (g.id, 'exploded', b.target);
@@ -471,6 +491,18 @@ begin
         and (immune_until is null or immune_until <= now()) order by random() limit 1;
       if alt is not null then perform public._target_ball(g, alt, null, b.modifier); end if;
     end loop;
+
+    -- truces: about three per game, never in the last 15%; the target sits above everyone's pot
+    if g.truce_target is null and (select count(*) from public.players where group_id = g.id) >= 2
+       and now() > g.started_at + interval '1 minute'
+       and now() < g.deadline - make_interval(secs => (g.duration_minutes * 60 * 0.15)::int)
+       and random() < least(0.3, 3.0 / g.duration_minutes) then
+      update public.groups set truce_at = now(), truce_target = round(least(g.pot_cap * 0.95,
+               (select coalesce(max(public._pending(pl, g)), 0) from public.players pl where pl.group_id = g.id)
+               + g.pot_cap * (0.25 + random() * 0.35)) / 10) * 10
+       where id = g.id;
+      insert into public.events(group_id, kind) values (g.id, 'truce');
+    end if;
 
     -- wild orbs: keep about half the players with a ball in play, one new drop per wild_hours at most
     if (select count(*) from public.players where group_id = g.id) >= 2
@@ -493,7 +525,7 @@ create or replace function public._reset_group(gid uuid) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   delete from public.balls where group_id = gid;
-  update public.groups set started_at = null, deadline = null, lock_at = null,
+  update public.groups set started_at = null, deadline = null, lock_at = null, truce_target = null, truce_at = null,
          snapshot_done = false, ended_notified = false where id = gid;
   perform public._apply_speed(gid);
   update public.players set banked = 0, final_banked = null, pending_base = 0, pending_since = now(),

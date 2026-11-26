@@ -61,7 +61,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .cash{font:800 24px Rubik,system-ui,sans-serif;min-height:64px;width:min(340px,100%);background:#ffd166;color:#2a1208;border:0;border-radius:18px;box-shadow:0 6px 0 #b8862b;margin-bottom:12px}
 .cash:active{transform:translateY(4px);box-shadow:0 2px 0 #b8862b}
 .potbot .btns{justify-content:center}.potbot .btns button{font-size:14px;min-height:44px;background:#0b2229cc}
-.toast{position:fixed;left:12px;right:12px;top:max(10px,env(safe-area-inset-top));background:#f3ead8;color:#1a1a1a;border-radius:18px;padding:12px 16px;box-shadow:0 8px 30px #0008;transform:translateY(-150%);transition:transform .35s ease;z-index:5;font-size:15px;text-align:left}
+.toast{position:fixed;left:12px;right:12px;bottom:max(16px,env(safe-area-inset-bottom));background:#f3ead8;color:#1a1a1a;border-radius:18px;padding:12px 16px;box-shadow:0 8px 30px #0008;transform:translateY(160%);transition:transform .35s ease;z-index:5;font-size:15px;text-align:left}
 .toast.show{transform:none}.toast b{display:block;font-size:13px;color:#6b5a3a}
 .online .proto{display:none!important}
 .lh{font-size:17px;margin:18px 0 6px}.lsmall{font-size:14px;color:var(--dim);margin:6px 0}
@@ -71,6 +71,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 #lgDur button{flex:1 1 30%;min-width:0;padding:0 6px}#lgDur button.on{background:#ffd166;color:#2a1208;border-color:#ffd166}
 .lbtns button{flex:1 1 30%;min-width:0;padding:0 6px;font-size:15px}
 #lgReady.isready{background:var(--mint);color:#0b2229}
+.countdown{position:fixed;left:0;right:0;top:30vh;text-align:center;opacity:.85;font:800 72px/1 Rubik,system-ui,sans-serif;color:#ff6b57;text-shadow:0 3px 0 #2a1208,0 0 24px #ff6b5788;pointer-events:none;z-index:6;display:none}
+.countdown.show{display:block}
+.trucebar{margin:8px auto 0;padding:6px 14px;border-radius:999px;background:#ff6b57;color:#2a1208;font-weight:800;font-size:15px;display:inline-block}
+.cash.danger{background:#ff6b57;box-shadow:0 6px 0 #a33b2c}
 .potgroup{font-size:14px;color:var(--dim);margin-top:2px}
 .joinui,.resultsui{position:fixed;inset:0;display:none;place-items:center;background:#0b2229f2;padding:20px;z-index:4;overflow-y:auto}
 .joinui.show,.resultsui.show{display:grid}
@@ -131,11 +135,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 
 <div class="pegui" id="pegui"></div>
 <div class="potui" id="potui">
-  <div><div class="potlab">Your pot</div><div class="potnum" id="potnum">0</div><div class="potbank" id="potbank">Banked 0</div><div class="potgroup" id="potgroup"></div><div class="potcap" id="potcap"></div></div>
+  <div><div class="potlab">Your pot</div><div class="potnum" id="potnum">0</div><div class="potbank" id="potbank">Banked 0</div><div class="potgroup" id="potgroup"></div><div class="trucebar" id="trucebar" hidden></div><div class="potcap" id="potcap"></div></div>
   <div class="potbot" style="width:100%"><button class="cash" id="cashin">Cash in</button>
+    <button id="fireBtn" hidden style="margin:0 auto 10px;display:block;background:#ffd166;color:#2a1208;border:0">Your orb is loaded: fire it</button>
     <div class="btns"><button id="windbtn" class="proto">Simulate someone cashing in</button><button id="inviteBtn" hidden>Invite</button><button id="installBtn" hidden>Install app</button><button id="notifBtn" hidden>Turn on notifications</button><button id="potTune">Settings</button></div></div>
 </div>
 <div class="toast" id="toast"></div>
+<div class="countdown" id="countdown"></div>
 <div class="joinui" id="joinui"><div class="card">
   <h1>Orb</h1><p style="text-align:center;color:var(--dim)">The game you lose by remembering.</p>
   <label for="jname">Your name</label><input id="jname" maxlength="24" autocomplete="given-name">
@@ -348,8 +354,8 @@ function popSound(){
 }
 function reward(X,Y,Z){
   const now=performance.now()/1000;
-  combo=(now-lastHit<6)?combo+1:1;lastHit=now;tileCool=now+S.tileCool;
-  const pts=100*combo;bonus+=pts;
+  combo=1;lastHit=now;tileCool=Infinity;tileFlick=0;tileNext=now+Math.max(2,S.tileJump*0.5);
+  const pts=100;bonus+=pts;
   let sub='';if(Math.random()<S.buffChance){const ks=Object.keys(MODS),k=ks[Math.floor(Math.random()*ks.length)];bank[k]=(bank[k]||0)+1;saveBank();dropsThis[k]=(dropsThis[k]||0)+1;sub='Modifier: '+MODS[k].n}
   const[sx,sy]=P(X,Y,Z),cols=['#ff6b57','#ffd166','#5fe0b0','#6ec3ff','#ff8fd1','#ffffff'];
   for(let i=0;i<120;i++){const a=Math.random()*Math.PI*2,sp=200+Math.random()*750;
@@ -367,7 +373,8 @@ function star(x,y,r,col){ctx.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/
 function drawTile(now){
   if(!tile)return;
   if(tileFlick&&Math.floor(now*14)%2)return;
-  const c=tileCorners(),active=now>=tileCool,pulse=.5+.5*Math.sin(now*4);
+  if(now<tileCool)return;
+  const c=tileCorners(),active=true,pulse=.5+.5*Math.sin(now*4);
   ctx.beginPath();c.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
   ctx.fillStyle=active?`rgba(255,209,102,${.3+.25*pulse})`:'rgba(255,209,102,.1)';ctx.fill();
   ctx.lineWidth=active?3:1.5;ctx.strokeStyle=active?'#ffd166':'rgba(255,209,102,.4)';ctx.stroke();
@@ -404,7 +411,7 @@ function step(dt){
   const now=performance.now()/1000;
   if(tile&&S.tileJump>0){
     if(!tileFlick&&now>tileNext)tileFlick=now+0.6;
-    if(tileFlick&&now>tileFlick){moveTile();tileFlick=0;tileNext=now+S.tileJump}
+    if(tileFlick&&now>tileFlick){moveTile();tileCool=0;tileFlick=0;tileNext=now+S.tileJump}
   }else{tileFlick=0;tileNext=now+(S.tileJump||10)}
   if(E('teleport')>0)for(const sp of spots){
     if(sp.done)continue;
@@ -463,6 +470,7 @@ function draw(){
 
 function loop(t){
   const dt=Math.min(0.033,(t-(lastT||t))/1000);lastT=t;
+  if(ONLINE)endWatch();
   if(mode==='pot'){potStep(dt);updateFx(dt);potDraw();requestAnimationFrame(loop);return}
   if(mode==='peg'){pegStep(dt);updateFx(dt);pegDraw();requestAnimationFrame(loop);return}
   step(dt);updateFx(dt);draw();
@@ -540,6 +548,7 @@ $('trymods').innerHTML=Object.entries(MODS).map(([k,m])=>`<button data-try="${k}
 $('trymods').addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.try;if(!k)return;newPuzzle([k]);$('drawer').classList.remove('open');flash(MODS[k].n)});
 function renderBarrel(){
   const el=$('barrel');
+  $('toPot').textContent=(ONLINE&&ONLINE.canFire)?'Fire later':'Back to your pot';
   if(ONLINE&&ONLINE.saving){el.innerHTML='';return}
   if(ONLINE&&!ONLINE.canFire){el.innerHTML='<p>Practice round, so there\'s nothing to fire. Cash in from your pot to play for real.</p>';return}
   if(loaded!==null){
@@ -746,7 +755,7 @@ $('removeTile').onclick=()=>{tile=null;saveTile();flash('Tile removed')};
 
 /* ---------- pot screen ---------- */
 let potRun=null;
-const pot={pend:0,bank:0,coins:[],fall:[],flying:[],h:[],count:0,wind:0,busy:false,tw:[],saveT:0};
+const pot={news:[],pend:0,bank:0,coins:[],fall:[],flying:[],h:[],count:0,wind:0,busy:false,tw:[],saveT:0};
 try{const sv=JSON.parse(localStorage.getItem('orbPot')||'null');
   if(sv){pot.bank=sv.bank||0;pot.pend=Math.min(S.potCap,(sv.pend||0)+S.potRate*Math.max(0,(Date.now()-(sv.t||Date.now()))/1000))}}catch(e){}
 function savePot(){try{localStorage.setItem('orbPot',JSON.stringify({bank:pot.bank,pend:pot.pend,t:Date.now()}))}catch(e){}}
@@ -767,7 +776,7 @@ function goPot(){
   document.querySelector('.hud').style.display='none';$('help').style.opacity=0;$('potui').classList.add('show');
   if(ONLINE)netRefresh().catch(()=>{});
 }
-function toast(title,body){const t=$('toast');t.innerHTML='<b>'+title+'</b>'+body;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),3200)}
+function toast(title,body){if(mode==='pot'&&$('potui').classList.contains('show')){pot.news.push({t:title,b:body,age:0});if(pot.news.length>3)pot.news.shift();return}const t=$('toast');t.innerHTML='<b>'+title+'</b>'+body;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),3200)}
 function settle(c,G){
   const h=pot.h;
   for(let k=0;k<300;k++){
@@ -846,6 +855,7 @@ function potStep(dt){
   for(const f of pot.flying){f.vy+=f.g*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.rot+=f.vr*dt;f.age+=dt}
   pot.flying=pot.flying.filter(f=>f.age<4&&f.y<H+60&&f.y>-120&&f.x>-80&&f.x<W+80);
   pot.wind=Math.max(0,pot.wind-dt);
+  for(const n of pot.news)n.age+=dt;pot.news=pot.news.filter(n=>n.age<5);
   if(pot.coins.length&&Math.random()<dt*6){const c=pot.coins[Math.floor(Math.random()*pot.coins.length)];pot.tw.push({x:(c.c+.5)*G.cw+c.j,y:G.ground-c.l*G.ch-3,age:0})}
   for(const t of pot.tw)t.age+=dt;pot.tw=pot.tw.filter(t=>t.age<0.6);
   $('potnum').textContent=ONLINE?pot.pend.toLocaleString(undefined,{minimumFractionDigits:1,maximumFractionDigits:1}):Math.floor(pot.pend).toLocaleString();
@@ -871,6 +881,10 @@ function potDraw(){
   // spout
   const sy=Math.max(250,G.ground*0.35);ctx.fillStyle='#b8862b';ctx.fillRect(W/2-14,sy-40,28,30);ctx.fillStyle='#f5c542';ctx.fillRect(W/2-18,sy-14,36,8);
   if(!pot.busy&&pot.pend<S.potCap){ctx.fillStyle='#ffd166';for(let i=0;i<3;i++){const yy=sy+((now*160+i*40)%120);ctx.globalAlpha=1-((now*160+i*40)%120)/120;ctx.beginPath();ctx.ellipse(W/2,yy,2.5,4,0,0,7);ctx.fill()}ctx.globalAlpha=1}
+  // notices, faint in the background behind the coins
+  pot.news.forEach((n,i)=>{const a=Math.min(1,n.age*3,(5-n.age)/1.2)*0.6,y=Math.max(230,G.ground*0.42)+i*64-(pot.news.length-1)*32;
+    ctx.globalAlpha=Math.max(0,a);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#eaf6f4';
+    ctx.font='800 26px Rubik,sans-serif';ctx.fillText(n.t,W/2,y);ctx.font='500 15px Rubik,sans-serif';ctx.fillStyle='#cfe8ea';ctx.fillText(n.b,W/2,y+24);ctx.globalAlpha=1});
   // floor
   ctx.fillStyle='#2a1d0c';ctx.fillRect(0,G.ground+G.ch,W,H-G.ground);
   // pile
@@ -933,7 +947,11 @@ async function netRefresh(first) {
     pot.pend = np; pot.bank = Number(st.me.banked);
   }
   S.potCap = Number(st.group.cap); S.potRate = Number(st.group.rate) / 3600;
-  S.drain = Number(st.group.drain); S.wrongPenalty = Number(st.group.penalty); S.ballChance = 0;
+  S.drain = Number(st.group.drain); S.wrongPenalty = Number(st.group.penalty); S.ballChance = 0; S.buffChance = 0.6;
+  ONLINE.skew = Date.now() - new Date(st.now).getTime();
+  ONLINE.group.truce = st.group.truce == null ? null : Number(st.group.truce);
+  renderTruce();
+  $('fireBtn').hidden = !(st.me.can_fire && st.group.started && !st.group.ended);
   for (const k of Object.keys(bank)) delete bank[k];
   Object.assign(bank, st.me.inventory || {});
   // players: me first, then everyone else in join order
@@ -944,6 +962,7 @@ async function netRefresh(first) {
   [st.me, ...others].forEach((m, i) => loadMemberPhoto(m.photo, i));
   const wasLobby = ONLINE.inLobby;
   ONLINE.inLobby = !st.group.started;
+  if (!st.group.ended) ONLINE.endShown = false;
   if (ONLINE.inLobby) {
     if (wasLobby === false) { pot.pend = 0; pot.bank = 0; potClear('none'); if (mode !== 'pot') goPot(); }
     renderLobby(); setTimeout(renderLobby, 800);
@@ -954,7 +973,7 @@ async function netRefresh(first) {
   }
   renderPotGroup();
   if (wasNull || first) subscribeEvents();
-  if (st.group.ended) showResults();
+  if (st.group.ended && !ONLINE.endShown) { ONLINE.endShown = true; showResults(); }
   if ('Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window)
     $('notifBtn').hidden = Notification.permission === 'granted' && localStorage.getItem('orbPushOK') === '1';
   $('inviteBtn').hidden = false;
@@ -993,6 +1012,9 @@ function subscribeEvents() {
       else if (ev.kind === 'caught') toast('Orb', who + ' has lost the game');
       else if (ev.kind === 'joined') { toast('Orb', who + ' joined the game'); netRefresh(); }
       else if (ev.kind === 'ready' || ev.kind === 'started') netRefresh();
+      else if (ev.kind === 'truce') netRefresh().then(() => toast('TRUCE!', 'Nobody cash in before ' + ONLINE.group.truce + '. Break it and you lose that much.'));
+      else if (ev.kind === 'truce_broken') { toast(who + ' broke the truce!', 'They cashed in early and got docked.'); netRefresh(); }
+      else if (ev.kind === 'truce_over') { toast('The truce is over', who + ' waited it out. Every player for themselves.'); netRefresh(); }
       else if (ev.kind === 'exploded') netRefresh();
       else if (ev.kind === 'ended') netRefresh();
     })
@@ -1022,9 +1044,17 @@ $('installBtn').onclick = async () => {
 async function cashInOnline() {
   if (pot.busy) return;
   if (pot.pend < 1) { flash('Nothing to cash in yet'); return; }
+  const tr = ONLINE.group.truce;
+  if (tr && pot.pend < tr && !cashInOnline.sure) {
+    cashInOnline.sure = true; $('cashin').classList.add('danger'); $('cashin').textContent = 'Break the truce? You lose ' + tr;
+    setTimeout(() => { cashInOnline.sure = false; renderTruce(); }, 3500); return;
+  }
+  cashInOnline.sure = false; renderTruce();
   pot.busy = true;
   let r;
   try { r = await rpc('cash_in'); } catch (e) { pot.busy = false; flash(e.message); return; }
+  if (Number(r.broke_truce) > 0) { pops.push({ t: '-' + r.broke_truce, col: '#ff6b57', c: 'TRUCE BROKEN', sub: 'Everyone saw that', age: 0 }); shake = 0.3; }
+  ONLINE.group.truce = null; renderTruce();
   if (r.caught) {
     pot.pend = Number(r.pending) * (r.resumed ? 1 : 2);
     if (!r.resumed) { pot.pend /= 2; potClear('half'); shake = 0.4; noiseBurst(0.5, 900, 200, 0.5); navigator.vibrate && navigator.vibrate([200, 80, 200]);
@@ -1086,8 +1116,41 @@ async function fireOnline(who) {
   $('pgPot2').onclick = goPot;
 }
 
+/* ----- truce, final countdown, results ----- */
+function renderTruce() {
+  const tr = ONLINE && ONLINE.group && ONLINE.group.started && !ONLINE.group.ended ? ONLINE.group.truce : null;
+  $('trucebar').hidden = !tr;
+  if (tr) $('trucebar').textContent = 'TRUCE · nobody cash in before ' + tr;
+  if (!cashInOnline.sure) { $('cashin').classList.toggle('danger', !!tr && pot.pend < tr); $('cashin').textContent = 'Cash in'; }
+}
+function endWatch() {
+  const g = ONLINE.group;
+  if (!g || !g.started || ONLINE.endShown) return;
+  const ms = new Date(g.deadline).getTime() - (Date.now() - (ONLINE.skew || 0));
+  const cd = $('countdown');
+  if (ms <= 60000 && ms > 0) { cd.classList.add('show'); cd.textContent = Math.ceil(ms / 1000); }
+  if (ms <= 0 || g.ended) {
+    ONLINE.endShown = true; cd.classList.remove('show');
+    potRun = null; pot.busy = false;
+    for (const id of ['win', 'pegui']) $(id).classList.remove('show');
+    $('drawer').classList.remove('open');
+    mode = 'pot'; document.querySelector('.hud').style.display = 'none'; $('potui').classList.add('show');
+    $('fireBtn').hidden = true; $('trucebar').hidden = true;
+    showResultsWhenReady(0);
+  }
+}
+async function showResultsWhenReady(tries) {
+  try { await showResults(true); }
+  catch (e) { if (tries < 30) setTimeout(() => showResultsWhenReady(tries + 1), 1000); }
+}
+$('fireBtn').onclick = () => {
+  if (!ONLINE || !ONLINE.canFire) return;
+  $('wtime').textContent = 'Your orb is loaded'; $('wstats').textContent = '';
+  renderBarrel(); $('win').classList.add('show');
+};
+
 /* ----- lobby ----- */
-const DURS = [[60, '1 hour'], [180, '3 hours'], [1440, '1 day'], [4320, '3 days'], [10080, '7 days']];
+const DURS = [[5, 'Spamly Wars 5 min'], [10, 'Spamly Wars 10 min'], [60, '1 hour'], [1440, '1 day'], [4320, '3 days'], [10080, '7 days']];
 const fmtMins = m => m < 1.5 ? Math.max(1, Math.round(m * 60)) + ' seconds' : m < 90 ? Math.round(m) + ' minutes' : m < 36 * 60 ? (Math.round(m / 6) / 10) + ' hours' : Math.round(m / 1440) + ' days';
 function renderLobby() {
   const g = ONLINE.group, me = ONLINE.me, admin = g.is_admin;
@@ -1209,7 +1272,7 @@ async function enablePush() {
   } catch (e) { toast('Could not turn on notifications', e.message); }
 }
 
-async function showResults() {
+async function showResults(raise) {
   try {
     const rows = await rpc('results');
     $('resultsList').innerHTML = rows.map((r, i) => '<li><b>' + (i + 1) + '.</b> ' + esc(r.name) + (r.id === ONLINE.me.id ? ' (you)' : '') +
@@ -1217,7 +1280,7 @@ async function showResults() {
     $('resultsWinner').textContent = rows[0] ? rows[0].name + ' wins!' : 'Round over';
     $('resultsAgain').hidden = !ONLINE.group.is_admin;
     $('resultsui').classList.add('show');
-  } catch (e) {}
+  } catch (e) { if (raise) throw e; }
 }
 
 function renderOnlineTune() {

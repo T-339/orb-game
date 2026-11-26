@@ -8,7 +8,7 @@ import webpush from "npm:web-push@3.6.7";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const STALE_MS = 15 * 60 * 1000;
 // Most important first: a player only hears the top item, with a count of the rest.
-const RANK = ["ended", "started", "exploded", "caught", "cashed", "joined"];
+const RANK = ["ended", "started", "truce", "truce_broken", "exploded", "caught", "cashed", "truce_over", "joined"];
 
 function isQuiet(g: { quiet_start: number; quiet_end: number; tz: string }) {
   if (g.quiet_start === g.quiet_end) return false;
@@ -52,6 +52,7 @@ Deno.serve(async (req) => {
     const members = (players ?? []).filter((p) => p.group_id === e.group_id).map((p) => p.id);
     const to = e.kind === "exploded" ? (e.actor ? [e.actor] : [])
       : ["ended", "started"].includes(e.kind) ? members
+      : ["ended", "started", "truce", "truce_broken", "truce_over"].includes(e.kind) ? members
       : ["cashed", "caught", "joined"].includes(e.kind) ? members.filter((id) => id !== e.actor)
       : [];
     for (const pid of to) {
@@ -77,6 +78,9 @@ Deno.serve(async (req) => {
         body = (n > 1 ? "They cashed in with orbs waiting." : "They cashed in with an orb waiting.") + more; break;
       case "cashed": title = n > 1 ? `You lost the game ${n} times` : "You lost the game";
         body = (n > 1 ? "People keep cashing in. Your pot blew away." : "Someone cashed in. Your pot blew away.") + more; break;
+      case "truce": title = "TRUCE!"; body = "Nobody cash in until your pot reaches the truce number, or pay for it."; break;
+      case "truce_broken": title = `${nameOf(last.actor)} broke the truce!`; body = "They cashed in early and got docked." + more; break;
+      case "truce_over": title = "The truce is over"; body = "It's every player for themselves again." + more; break;
       case "joined": title = n > 1 ? `${n} players joined` : `${nameOf(last.actor)} joined the game`; body = "Another player for the orb."; break;
     }
     for (const s of (subs ?? []).filter((s) => s.player === pid)) {
