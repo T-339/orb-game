@@ -12,13 +12,13 @@ create table if not exists public.groups(
   lock_at timestamptz not null,            -- secret: scores freeze here
   snapshot_done boolean not null default false,
   ended_notified boolean not null default false,
-  pot_rate numeric not null default 40,    -- pending points per hour
+  pot_rate numeric not null default 120,   -- pending points per hour (fills the cap in about 8 hours)
   pot_cap numeric not null default 1000,
   drain_per_sec numeric not null default 15,
   wrong_penalty numeric not null default 50,
   stuck_hours numeric not null default 12,
   stuck_penalty numeric not null default 200,
-  wild_hours numeric not null default 6,
+  wild_hours numeric not null default 0.25,  -- minimum gap between wild orb drops
   immune_hours numeric not null default 3,
   quiet_start int not null default 22,
   quiet_end int not null default 8,
@@ -383,18 +383,27 @@ begin
       if alt is not null then perform public._target_ball(g, alt, null, b.modifier); end if;
     end loop;
 
-    -- wild orbs: if nothing is moving for a while, drop one on a random player
+    -- wild orbs: keep about half the players with a ball in play, one new drop per wild_hours at most
     if (select count(*) from public.players where group_id = g.id) >= 2
-       and not exists(select 1 from public.balls where group_id = g.id and status in ('waiting','playing')) then
-      select coalesce(max(coalesce(finished_at, created_at)), g.created_at) into last_ball from public.balls where group_id = g.id;
+       and (select count(*) from public.balls where group_id = g.id and status in ('waiting','playing'))
+           < ceil((select count(*) from public.players where group_id = g.id) / 2.0) then
+      select coalesce(max(created_at), g.created_at - interval '1 day') into last_ball from public.balls where group_id = g.id and sender is null;
       if last_ball < now() - make_interval(secs => (g.wild_hours * 3600)::int) then
-        select id into alt from public.players where group_id = g.id
-          and (immune_until is null or immune_until <= now()) order by random() limit 1;
+        select p.id into alt from public.players p where p.group_id = g.id
+          and (p.immune_until is null or p.immune_until <= now())
+          and not exists(select 1 from public.balls bl where bl.target = p.id and bl.status in ('waiting','playing'))
+          order by random() limit 1;
         if alt is not null then perform public._target_ball(g, alt, null, null); end if;
       end if;
     end if;
   end loop;
 end $$;
+
+-- ---------- move running games onto the new defaults ----------
+alter table public.groups alter column pot_rate set default 120;
+alter table public.groups alter column wild_hours set default 0.25;
+update public.groups set pot_rate = 120 where pot_rate = 40;
+update public.groups set wild_hours = 0.25 where wild_hours = 6;
 
 -- ---------- permissions ----------
 revoke all on all tables in schema public from anon, authenticated;

@@ -63,6 +63,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .potbot .btns{justify-content:center}.potbot .btns button{font-size:14px;min-height:44px;background:#0b2229cc}
 .toast{position:fixed;left:12px;right:12px;top:max(10px,env(safe-area-inset-top));background:#f3ead8;color:#1a1a1a;border-radius:18px;padding:12px 16px;box-shadow:0 8px 30px #0008;transform:translateY(-150%);transition:transform .35s ease;z-index:5;font-size:15px;text-align:left}
 .toast.show{transform:none}.toast b{display:block;font-size:13px;color:#6b5a3a}
+.online .proto{display:none!important}
 .potgroup{font-size:14px;color:var(--dim);margin-top:2px}
 .joinui,.resultsui{position:fixed;inset:0;display:none;place-items:center;background:#0b2229f2;padding:20px;z-index:4;overflow-y:auto}
 .joinui.show,.resultsui.show{display:grid}
@@ -95,26 +96,29 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 <div id="msg">Wrong spot!</div>
 <div class="help" id="help">Tap the ball to push it away · swipe to spin and knock it · hit the spots in order</div>
 
-<div class="drawer" id="drawer" role="dialog" aria-label="Tuning">
+<div class="drawer" id="drawer" role="dialog" aria-label="Settings">
+  <div id="onlineTune" hidden></div>
+  <div class="proto">
   <h2>Tuning</h2>
-  <p>Changes apply live. Copy the settings and paste them back to me to lock in values.</p>
+  <p>Practice mode. Changes apply live. Copy the settings and paste them back to me to lock in values.</p>
   <div id="sliders"></div>
   <div class="btns"><button id="place">Place bonus tile</button><button id="removeTile">Remove tile</button></div>
   <h2 style="margin-top:18px">Try a modifier</h2>
   <p>Starts a new puzzle as if someone fired that modifier at you. It doesn't use up your banked ones.</p>
   <div class="btns" id="trymods"></div>
   <p id="bankline" style="margin-top:10px"></p>
-  <div id="onlineTune" hidden></div>
   <h2 style="margin-top:18px">Player photos</h2>
   <p>Optional. Tap a name to pick a photo; it stays on this phone only. Names are placeholders.</p>
   <div class="photos" id="photos"></div>
   <label class="tog"><input type="checkbox" id="mesh"> Show the mesh</label>
+  </div>
   <div class="btns">
-    <button id="restart">New puzzle</button>
-    <button id="reset">Default values</button>
-    <button id="copy">Copy settings</button>
+    <button id="restart" class="proto">New puzzle</button>
+    <button id="reset" class="proto">Default values</button>
+    <button id="copy" class="proto">Copy settings</button>
     <button id="closeTune">Close</button>
   </div>
+  <p id="build" style="margin-top:14px;font-size:13px"></p>
   <p id="copied" style="margin-top:10px"></p>
 </div>
 
@@ -122,7 +126,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 <div class="potui" id="potui">
   <div><div class="potlab">Your pot</div><div class="potnum" id="potnum">0</div><div class="potbank" id="potbank">Banked 0</div><div class="potgroup" id="potgroup"></div><div class="potcap" id="potcap"></div></div>
   <div class="potbot" style="width:100%"><button class="cash" id="cashin">Cash in</button>
-    <div class="btns"><button id="windbtn">Simulate someone cashing in</button><button id="inviteBtn" hidden>Invite</button><button id="notifBtn" hidden>Turn on notifications</button><button id="potTune">Tune</button></div></div>
+    <div class="btns"><button id="windbtn" class="proto">Simulate someone cashing in</button><button id="inviteBtn" hidden>Invite</button><button id="installBtn" hidden>Install app</button><button id="notifBtn" hidden>Turn on notifications</button><button id="potTune">Settings</button></div></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="joinui" id="joinui"><div class="card">
@@ -147,7 +151,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   <div class="big" id="wtime">0</div>
   <p id="wstats"></p>
   <div id="barrel"></div>
-  <div class="btns"><button id="again">Play again</button><button id="toPot">Back to your pot</button></div>
+  <div class="btns"><button id="again" class="proto">Play again</button><button id="toPot">Back to your pot</button></div>
 </div></div>
 
 <script>
@@ -523,12 +527,12 @@ function renderBarrel(){
     return;
   }
   const items=Object.entries(bank).filter(e=>e[1]>0);
-  el.innerHTML='<p><b>Load your barrel.</b> '+(items.length?'Pick a modifier to send with your shot:':'No modifiers banked yet. Hit the gold tile to earn them.')+'</p><div class="btns">'+
-    items.map(([k,c])=>`<button data-load="${k}">${MODS[k].n} ×${c}</button>`).join('')+'<button data-load="">No modifier</button></div>';
+  el.innerHTML=(armed?'<p style="color:var(--coral)">Backfire armed: your own face is on the board.</p>':'')+'<p><b>Load your barrel.</b> '+(items.length?'Pick a modifier to send, or fire a plain orb:':'Hit the gold tile next time to earn modifiers.')+'</p><div class="btns">'+
+    items.map(([k,c])=>`<button data-load="${k}">${MODS[k].n} ×${c}</button>`).join('')+'<button data-load="">Fire a plain orb</button></div>';
 }
 $('barrel').addEventListener('click',e=>{
   const d=e.target.dataset||{};
-  if(d.load!==undefined){if(d.load){bank[d.load]--;if(bank[d.load]<=0)delete bank[d.load];saveBank()}loaded=d.load;renderBarrel();hud()}
+  if(d.load!==undefined){if(d.load){bank[d.load]--;if(bank[d.load]<=0)delete bank[d.load];saveBank()}loaded=d.load;hud();openPeg(loaded||null)}
   else if(d.drop)openPeg(loaded||null);
 });
 
@@ -821,7 +825,7 @@ function potStep(dt){
   pot.wind=Math.max(0,pot.wind-dt);
   if(pot.coins.length&&Math.random()<dt*6){const c=pot.coins[Math.floor(Math.random()*pot.coins.length)];pot.tw.push({x:(c.c+.5)*G.cw+c.j,y:G.ground-c.l*G.ch-3,age:0})}
   for(const t of pot.tw)t.age+=dt;pot.tw=pot.tw.filter(t=>t.age<0.6);
-  $('potnum').textContent=Math.floor(pot.pend).toLocaleString();
+  $('potnum').textContent=ONLINE?pot.pend.toLocaleString(undefined,{minimumFractionDigits:1,maximumFractionDigits:1}):Math.floor(pot.pend).toLocaleString();
   $('potbank').textContent='Banked '+Math.round(pot.bank).toLocaleString();
   $('potcap').textContent=pot.pend>=S.potCap?'Your pot is full':'';
   if(now-pot.saveT>2){pot.saveT=now;savePot()}
@@ -875,7 +879,9 @@ async function rpc(fn, args) {
 }
 
 async function netBoot() {
-  if (!(CFG.url && CFG.key)) return;   // offline prototype
+  if (!(CFG.url && CFG.key)) { $('potgroup').textContent = 'Practice mode: not connected to a game'; return; }
+  document.body.classList.add('online');
+  $('build').textContent = 'Version ' + (CFG.build || 'dev');
   if (!window.supabase) { showJoin('Could not load the game library. Check your connection and reload.'); return; }
   sbc = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true, autoRefreshToken: true } });
   $('windbtn').hidden = true;
@@ -884,8 +890,9 @@ async function netBoot() {
     if (!session) { const r = await sbc.auth.signInAnonymously(); if (r.error) throw r.error; }
     await netRefresh(true);
   } catch (e) { showJoin('Could not connect: ' + e.message); }
-  setInterval(() => { if (ONLINE && document.visibilityState === 'visible') netRefresh(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (ONLINE && document.visibilityState === 'visible') netRefresh(); });
+  setInterval(() => { if (ONLINE && document.visibilityState === 'visible') netRefresh().catch(() => {}); }, 15000);
+  setInterval(checkForUpdate, 120000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkForUpdate(); if (ONLINE) netRefresh().catch(() => {}); } });
 }
 
 async function netRefresh(first) {
@@ -895,8 +902,12 @@ async function netRefresh(first) {
   ONLINE = ONLINE || {};
   Object.assign(ONLINE, { me: st.me, group: st.group, members: st.members, canFire: st.me.can_fire });
   $('joinui').classList.remove('show');
-  // server values drive the pot
-  if (!pot.busy && mode === 'pot') { pot.pend = Number(st.me.pending); pot.bank = Number(st.me.banked); }
+  // server values drive the pot; if it dropped since we last looked, someone cashed in
+  if (!pot.busy && mode === 'pot') {
+    const np = Number(st.me.pending);
+    if (!wasNull && np < pot.pend - 1 && pot.pend > 3) windAway();
+    pot.pend = np; pot.bank = Number(st.me.banked);
+  }
   S.potCap = Number(st.group.cap); S.potRate = Number(st.group.rate) / 3600;
   S.drain = Number(st.group.drain); S.wrongPenalty = Number(st.group.penalty); S.ballChance = 0;
   for (const k of Object.keys(bank)) delete bank[k];
@@ -947,8 +958,27 @@ function subscribeEvents() {
       else if (ev.kind === 'exploded') netRefresh();
       else if (ev.kind === 'ended') netRefresh();
     })
-    .subscribe();
+    .subscribe(status => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setTimeout(() => { if (ONLINE) subscribeEvents(); }, 5000); });
 }
+
+async function checkForUpdate() {
+  if (!CFG.build) return;
+  try {
+    const t = await (await fetch('config.js?t=' + Date.now(), { cache: 'no-store' })).text();
+    const m = t.match(/build:\s*"([^"]+)"/);
+    if (m && m[1] !== CFG.build && mode === 'pot' && !pot.busy) location.reload();
+  } catch (e) {}
+}
+
+/* ----- install ----- */
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
+window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; });
+if (!matchMedia('(display-mode: standalone)').matches && !/Chrome\//.test(navigator.userAgent)) $('installBtn').hidden = false;
+$('installBtn').onclick = async () => {
+  if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('installBtn').hidden = true; }
+  else toast('Install Orb', 'Open your browser menu and choose Add to Home screen (or Install).');
+};
 
 /* ----- cash in ----- */
 async function cashInOnline() {
@@ -1113,7 +1143,7 @@ function renderOnlineTune() {
   $('myPhotoBtn').onclick = () => $('jphoto2').click();
   if (ONLINE.group.is_admin) {
     $('fastBtn').onclick = async () => { await rpc('admin_settings', { p: { pot_rate: 3600, wild_hours: 0.02, stuck_hours: 0.5 } }); toast('Fast test speed', 'Pots fill in minutes and wild orbs drop quickly.'); netRefresh(); };
-    $('normalBtn').onclick = async () => { await rpc('admin_settings', { p: { pot_rate: 40, wild_hours: 6, stuck_hours: 12 } }); toast('Normal speed', 'Back to a day to fill your pot.'); netRefresh(); };
+    $('normalBtn').onclick = async () => { await rpc('admin_settings', { p: { pot_rate: 120, wild_hours: 0.25, stuck_hours: 12 } }); toast('Normal speed', 'Pots take about 8 hours to fill.'); netRefresh(); };
   }
   $('leaveBtn').onclick = async e => {
     if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'Tap again to leave'; return; }
