@@ -45,7 +45,8 @@ jobs:
           sed "s/__REF__/$REF/g" supabase/02_platform.sql > /tmp/02.sql
           q /tmp/02.sql
           npx -y web-push@3.6.7 generate-vapid-keys --json > /tmp/v.json
-          jq -r '"insert into public.app_secrets values ('vapid_public', '" + .publicKey + "'), ('vapid_private', '" + .privateKey + "') on conflict (key) do nothing;"' /tmp/v.json > /tmp/v.sql
+          PUB=$(jq -r .publicKey /tmp/v.json); PRIV=$(jq -r .privateKey /tmp/v.json)
+          printf "insert into public.app_secrets values ('vapid_public', '%s'), ('vapid_private', '%s') on conflict (key) do nothing;" "$PUB" "$PRIV" > /tmp/v.sql
           q /tmp/v.sql
 
       - name: Turn on guest sign-in
