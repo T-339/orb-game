@@ -488,6 +488,30 @@ begin
   end loop;
 end $$;
 
+-- ---------- restart: the same players go back to the lobby with fresh scores ----------
+create or replace function public._reset_group(gid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.balls where group_id = gid;
+  update public.groups set started_at = null, deadline = null, lock_at = null,
+         snapshot_done = false, ended_notified = false where id = gid;
+  perform public._apply_speed(gid);
+  update public.players set banked = 0, final_banked = null, pending_base = 0, pending_since = now(),
+         can_fire = false, inventory = '{}'::jsonb, immune_until = null, streak = 0, ready = false
+   where group_id = gid;
+  insert into public.events(group_id, kind) values (gid, 'ready');
+end $$;
+
+create or replace function public.reset_to_lobby() returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.players; g public.groups;
+begin
+  p := public._me();
+  select * into g from public.groups where id = p.group_id;
+  if g.created_by <> p.id then raise exception 'only the game creator can restart the game'; end if;
+  perform public._reset_group(g.id);
+end $$;
+
 -- ---------- move running games onto the new defaults ----------
 alter table public.groups alter column pot_rate set default 120;
 alter table public.groups alter column wild_hours set default 0.25;
@@ -498,7 +522,7 @@ update public.groups set wild_hours = 0.25 where wild_hours = 6;
 revoke all on all tables in schema public from anon, authenticated;
 grant select on public.events to authenticated;
 revoke execute on all functions in schema public from public, anon;
-grant execute on function public.create_group(text, text, int), public.set_ready(boolean), public.start_now(), public.set_duration(int), public.join_group(text, text), public.leave_group(),
+grant execute on function public.create_group(text, text, int), public.set_ready(boolean), public.start_now(), public.set_duration(int), public.reset_to_lobby(), public.join_group(text, text), public.leave_group(),
   public.set_profile(text, text), public.save_push(text, text, text), public.my_state(), public.cash_in(),
   public.finish_ball(uuid, numeric, int, numeric, jsonb), public.fire(uuid[], text, numeric), public.results(),
   public.admin_settings(jsonb), public._my_group() to authenticated;

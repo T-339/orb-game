@@ -165,7 +165,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 </div></div>
 <div class="resultsui" id="resultsui"><div class="card">
   <h1 id="resultsWinner">Round over</h1><ol id="resultsList"></ol>
-  <div class="btns"><button id="resultsClose" class="primary">Close</button></div>
+  <div class="btns"><button id="resultsAgain" hidden>Play again</button><button id="resultsClose" class="primary">Close</button></div>
 </div></div>
 <input type="file" id="jphoto2" accept="image/*" capture="user" hidden>
 <div class="win" id="win"><div class="card">
@@ -943,7 +943,10 @@ async function netRefresh(first) {
   [st.me, ...others].forEach((m, i) => loadMemberPhoto(m.photo, i));
   const wasLobby = ONLINE.inLobby;
   ONLINE.inLobby = !st.group.started;
-  if (ONLINE.inLobby) { renderLobby(); setTimeout(renderLobby, 800); }
+  if (ONLINE.inLobby) {
+    if (wasLobby === false) { pot.pend = 0; pot.bank = 0; potClear('none'); if (mode !== 'pot') goPot(); }
+    renderLobby(); setTimeout(renderLobby, 800);
+  }
   else {
     $('lobbyui').classList.remove('show');
     if (wasLobby) { pot.pend = 0; pot.bank = 0; potClear('none'); goPot(); toast('Orb', 'The game has started. Now try to forget about it.'); }
@@ -1211,6 +1214,7 @@ async function showResults() {
     $('resultsList').innerHTML = rows.map((r, i) => '<li><b>' + (i + 1) + '.</b> ' + esc(r.name) + (r.id === ONLINE.me.id ? ' (you)' : '') +
       '<span>' + Number(r.score).toLocaleString() + '</span></li>').join('');
     $('resultsWinner').textContent = rows[0] ? rows[0].name + ' wins!' : 'Round over';
+    $('resultsAgain').hidden = !ONLINE.group.is_admin;
     $('resultsui').classList.add('show');
   } catch (e) {}
 }
@@ -1220,8 +1224,13 @@ function renderOnlineTune() {
   el.innerHTML = '<h2 style="margin-top:18px">This game</h2><p>Game code <b>' + esc(ONLINE.group.code) + '</b>' +
     (ONLINE.group.is_admin ? '. You started this game.' : '') + '</p><div class="btns">' +
     '<button id="myPhotoBtn">Change my photo</button>' +
+    (ONLINE.group.is_admin ? '<button id="restartBtn">Restart in the lobby</button>' : '') +
     '<button id="leaveBtn">Leave this game</button></div>';
   $('myPhotoBtn').onclick = () => $('jphoto2').click();
+  if (ONLINE.group.is_admin) $('restartBtn').onclick = async e => {
+    if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'Tap again: everyone back to the lobby, scores reset'; return; }
+    try { await rpc('reset_to_lobby'); $('drawer').classList.remove('open'); $('resultsui').classList.remove('show'); await netRefresh(); } catch (err) { toast('Could not restart', err.message); }
+  };
   $('leaveBtn').onclick = async e => {
     if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'Tap again to leave'; return; }
     await rpc('leave_group'); location.reload();
@@ -1233,6 +1242,7 @@ $('jcreate').onclick = () => doJoin(true);
 $('inviteBtn').onclick = invite;
 $('notifBtn').onclick = enablePush;
 $('resultsClose').onclick = () => $('resultsui').classList.remove('show');
+$('resultsAgain').onclick = async () => { try { await rpc('reset_to_lobby'); $('resultsui').classList.remove('show'); await netRefresh(); } catch (e) { toast('Could not restart', e.message); } };
 $('jphoto2').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
   try { await uploadMyPhoto(f); toast('Photo saved', 'Your face is on everyone\'s board.'); netRefresh(); } catch (err) { toast('Photo not saved', err.message); }
