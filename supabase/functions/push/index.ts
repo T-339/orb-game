@@ -1,16 +1,24 @@
 // Sends "you lost the game" style push notifications for new game events.
-// Called every minute by a database timer; respects each game's quiet hours.
+// Called every minute by a database timer. Each player gets at most ONE notification per run,
+// summing up everything since the last one ("You lost the game 12 times"). Events older than
+// 15 minutes are dropped rather than sent late, and quiet hours hold everything until morning.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const STALE_MS = 15 * 60 * 1000;
+// Most important first: a player only hears the top item, with a count of the rest.
+const RANK = ["ended", "started", "exploded", "caught", "cashed", "joined"];
 
 function isQuiet(g: { quiet_start: number; quiet_end: number; tz: string }) {
+  if (g.quiet_start === g.quiet_end) return false;
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: g.tz }).format(new Date()));
   return g.quiet_start > g.quiet_end
     ? hour >= g.quiet_start || hour < g.quiet_end
     : hour >= g.quiet_start && hour < g.quiet_end;
 }
+
+type Ev = { id: number; group_id: string; kind: string; actor: string | null; created_at: string };
 
 Deno.serve(async (req) => {
   const { data: sec } = await sb.from("app_secrets").select("key,value");
@@ -20,7 +28,8 @@ Deno.serve(async (req) => {
   }
   webpush.setVapidDetails("mailto:orb-game@users.noreply.github.com", S.vapid_public, S.vapid_private);
 
-  const { data: evs } = await sb.from("events").select("id,group_id,kind,actor").eq("pushed", false).order("id").limit(100);
+  const { data: evs } = await sb.from("events").select("id,group_id,kind,actor,created_at")
+    .eq("pushed", false).order("id").limit(2000);
   if (!evs?.length) return Response.json({ sent: 0 });
 
   const gids = [...new Set(evs.map((e) => e.group_id))];
@@ -28,32 +37,54 @@ Deno.serve(async (req) => {
   const { data: players } = await sb.from("players").select("id,group_id,name").in("group_id", gids);
   const { data: subs } = await sb.from("push_subs").select("endpoint,player,p256dh,auth")
     .in("player", (players ?? []).map((p) => p.id));
+  const nameOf = (id: string | null) => (players ?? []).find((p) => p.id === id)?.name || "Someone";
 
-  let sent = 0;
+  // collect, per player, what happened to them since the last run
+  const inbox = new Map<string, Record<string, Ev[]>>();
   const done: number[] = [];
-  for (const e of evs) {
+  const now = Date.now();
+  for (const e of evs as Ev[]) {
     const g = groups?.find((x) => x.id === e.group_id);
     if (!g) { done.push(e.id); continue; }
     if (isQuiet(g)) continue; // held until the morning
-
+    done.push(e.id);
+    if (now - new Date(e.created_at).getTime() > STALE_MS && e.kind !== "ended") continue; // too old to matter
     const members = (players ?? []).filter((p) => p.group_id === e.group_id).map((p) => p.id);
-    const others = members.filter((id) => id !== e.actor);
-    const name = (players ?? []).find((p) => p.id === e.actor)?.name || "Someone";
-    let to: string[] = [], title = "", body = "";
-    switch (e.kind) {
-      case "cashed": to = others; title = "You lost the game"; body = "Someone cashed in. Your pot blew away."; break;
-      case "caught": to = others; title = `${name} has lost the game`; body = "They cashed in with a ball waiting."; break;
-      case "exploded": to = e.actor ? [e.actor] : []; title = "Your orb went off!"; body = "You left it too long. It cost you points and bounced to someone else."; break;
-      case "joined": to = others; title = `${name} joined the game`; body = "Another player for the orb."; break;
-      case "ended": to = members; title = "The round is over"; body = "Open Orb to see who won."; break;
-      case "started": to = members; title = "The game has started"; body = "Now try to forget about it."; break;
+    const to = e.kind === "exploded" ? (e.actor ? [e.actor] : [])
+      : ["ended", "started"].includes(e.kind) ? members
+      : ["cashed", "caught", "joined"].includes(e.kind) ? members.filter((id) => id !== e.actor)
+      : [];
+    for (const pid of to) {
+      const box = inbox.get(pid) ?? {};
+      (box[e.kind] ??= []).push(e);
+      inbox.set(pid, box);
     }
-    for (const s of (subs ?? []).filter((s) => to.includes(s.player))) {
+  }
+
+  let sent = 0;
+  for (const [pid, box] of inbox) {
+    const kind = RANK.find((k) => box[k]?.length);
+    if (!kind) continue;
+    const list = box[kind], n = list.length, last = list[list.length - 1];
+    const others = Object.entries(box).filter(([k]) => k !== kind).reduce((a, [, v]) => a + v.length, 0);
+    const more = others ? ` (+${others} more)` : "";
+    let title = "", body = "";
+    switch (kind) {
+      case "ended": title = "The round is over"; body = "Open Orb to see who won."; break;
+      case "started": title = "The game has started"; body = "Now try to forget about it."; break;
+      case "exploded": title = "Your orb went off!"; body = "You left it too long. It cost you points and bounced to someone else."; break;
+      case "caught": title = n > 1 ? `${n} players lost the game` : `${nameOf(last.actor)} has lost the game`;
+        body = (n > 1 ? "They cashed in with orbs waiting." : "They cashed in with an orb waiting.") + more; break;
+      case "cashed": title = n > 1 ? `You lost the game ${n} times` : "You lost the game";
+        body = (n > 1 ? "People keep cashing in. Your pot blew away." : "Someone cashed in. Your pot blew away.") + more; break;
+      case "joined": title = n > 1 ? `${n} players joined` : `${nameOf(last.actor)} joined the game`; body = "Another player for the orb."; break;
+    }
+    for (const s of (subs ?? []).filter((s) => s.player === pid)) {
       try {
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-          JSON.stringify({ title, body, tag: e.kind }),
-          { TTL: 86400 },
+          JSON.stringify({ title, body, tag: kind }),
+          { TTL: 900 },
         );
         sent++;
       } catch (err) {
@@ -62,8 +93,9 @@ Deno.serve(async (req) => {
         else console.error("push failed", code, String(err));
       }
     }
-    done.push(e.id);
   }
-  if (done.length) await sb.from("events").update({ pushed: true }).in("id", done);
+  for (let i = 0; i < done.length; i += 500) {
+    await sb.from("events").update({ pushed: true }).in("id", done.slice(i, i + 500));
+  }
   return Response.json({ sent, events: done.length });
 });

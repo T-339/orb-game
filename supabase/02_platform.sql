@@ -54,6 +54,7 @@ select cron.schedule('orb-push', '* * * * *', $job$
     url := 'https://__REF__.supabase.co/functions/v1/push',
     headers := jsonb_build_object('Content-Type', 'application/json',
       'x-cron-secret', (select value from public.app_secrets where key = 'cron_secret')),
-    body := '{}'::jsonb)
+    body := '{}'::jsonb,
+    timeout_milliseconds := 30000)
   where exists(select 1 from public.events where not pushed)
 $job$);
