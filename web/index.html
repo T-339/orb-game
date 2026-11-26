@@ -836,10 +836,11 @@ function cashIn(){
 }
 function potStep(dt){
   const G=potGeo(),now=performance.now()/1000;
-  if(!pot.busy)pot.pend=Math.min(S.potCap,pot.pend+S.potRate*dt);
+  const frozen=ONLINE&&(ONLINE.inLobby||(ONLINE.group&&ONLINE.group.ended));
+  if(!pot.busy&&!frozen)pot.pend=Math.min(S.potCap,pot.pend+S.potRate*dt);
   const target=Math.floor(pot.pend/G.cv);
   for(let k=0;k<5&&pot.count<target;k++){pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:Math.max(250,G.ground*0.35)-Math.random()*20,vy:60+Math.random()*80,r:Math.random()*6});pot.count++}
-  if(pot.pend>=S.potCap&&!pot.busy&&Math.random()<dt*7)pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:Math.max(250,G.ground*0.35),vy:80,r:0});
+  if(pot.pend>=S.potCap&&!pot.busy&&!frozen&&Math.random()<dt*7)pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:Math.max(250,G.ground*0.35),vy:80,r:0});
   for(const c of pot.fall){c.vy+=1400*dt;c.y+=c.vy*dt;c.r+=dt*9}
   pot.fall=pot.fall.filter(c=>{const col=Math.max(0,Math.min(G.n-1,Math.floor(c.x/G.cw)));if(c.y<G.ground-(pot.h[col]|0)*G.ch)return true;settle(col,G);return false});
   for(const f of pot.flying){f.vy+=f.g*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.rot+=f.vr*dt;f.age+=dt}
@@ -928,7 +929,7 @@ async function netRefresh(first) {
   // server values drive the pot; if it dropped since we last looked, someone cashed in
   if (!pot.busy && mode === 'pot') {
     const np = Number(st.me.pending);
-    if (!wasNull && np < pot.pend - 1 && pot.pend > 3) windAway();
+    if (!wasNull && st.group.started && ONLINE.inLobby === false && np < pot.pend - 1 && pot.pend > 3) windAway();
     pot.pend = np; pot.bank = Number(st.me.banked);
   }
   S.potCap = Number(st.group.cap); S.potRate = Number(st.group.rate) / 3600;
