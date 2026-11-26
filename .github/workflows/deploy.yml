@@ -60,7 +60,7 @@ jobs:
           version: latest
 
       - name: Deploy the push function
-        run: supabase functions deploy push --project-ref "$REF" --no-verify-jwt
+        run: supabase functions deploy push --project-ref "$REF" --no-verify-jwt --yes
 
       - id: keys
         name: Read the public app key
