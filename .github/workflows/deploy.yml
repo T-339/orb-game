@@ -34,7 +34,7 @@ jobs:
         run: |
           q() {
             jq -n --rawfile s "$1" '{query:$s}' > /tmp/body.json
-            curl -sS --fail-with-body -X POST "https://api.supabase.com/v1/projects/$REF/database/query" \
+            curl -sS --fail-with-body --retry 5 --retry-all-errors --retry-delay 10 -X POST "https://api.supabase.com/v1/projects/$REF/database/query" \
               -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d @/tmp/body.json > /tmp/out.json \
               || { cat /tmp/out.json; exit 1; }
             echo "ran $1"
