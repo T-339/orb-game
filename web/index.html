@@ -1336,13 +1336,12 @@ async function fireOnline(who) {
     ONLINE.canFire = false;
     if (res.some(x => x.duel)) setTimeout(() => netRefresh().catch(() => {}), 400);
     const isDuel = res.some(x => x.duel);
-    $('pegui').innerHTML = '<p>' + lines.join('<br>') + (isDuel ? '…' : (peg.mod ? ', carrying ' + esc(MODS[peg.mod].n) : '') + '. They won\'t know until they cash in.') + '</p>' +
-      '<div class="btns"><button id="pgPot2">Back to your pot</button></div>';
+    $('pegui').innerHTML = '<p>' + lines.join('<br>') + (isDuel ? '…' : (peg.mod ? ', carrying ' + esc(MODS[peg.mod].n) : '') + '. They won\'t know until they cash in.') + '</p>';
     setTimeout(() => { if (mode === 'peg') goPot(); }, isDuel ? 1500 : 3000);
   } catch (e) {
-    $('pegui').innerHTML = '<p>' + esc(e.message) + '</p><div class="btns"><button id="pgPot2">Back to your pot</button></div>';
+    $('pegui').innerHTML = '<p>' + esc(e.message) + '</p>';
+    setTimeout(() => { if (mode === 'peg') goPot(); }, 3000);
   }
-  $('pgPot2').onclick = goPot;
 }
 
 /* ----- truce, final countdown, results ----- */
