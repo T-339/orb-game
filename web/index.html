@@ -20,7 +20,8 @@
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 Rubik,system-ui,sans-serif;overflow:hidden}
 canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
 .card .btns{justify-content:center}.card button{width:100%}
-#barrel{margin-top:14px;text-align:left}#barrel p{margin:6px 0;color:var(--ink)}
+#barrel{margin-top:14px;text-align:left}
+.card button.skiplink{background:none;border:0;color:var(--dim);font-size:14px;font-weight:500;min-height:36px;text-decoration:underline;margin-top:14px}#barrel p{margin:6px 0;color:var(--ink)}
 .hud{position:fixed;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:max(10px,env(safe-area-inset-top)) 12px 10px;pointer-events:none}
 .chip{background:#0008;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-weight:600;font-size:15px;white-space:nowrap}
 .chip b{color:var(--coral)}
@@ -599,7 +600,7 @@ $('trymods').innerHTML=Object.entries(MODS).filter(([k])=>k!=='quickdraw').map((
 $('trymods').addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.try;if(!k)return;newPuzzle([k]);$('drawer').classList.remove('open');flash(MODS[k].n)});
 function renderBarrel(){
   const el=$('barrel');
-  $('toPot').textContent=(ONLINE&&ONLINE.canFire)?'Fire later':'Back to your pot';
+  const skip=!!(ONLINE&&ONLINE.canFire);$('toPot').textContent=skip?'Skip for now and keep my orb loaded':'Back to your pot';$('toPot').classList.toggle('skiplink',skip);
   if(ONLINE&&ONLINE.saving){el.innerHTML='';return}
   if(ONLINE&&!ONLINE.canFire){el.innerHTML='<p>Practice round, so there\'s nothing to fire. Cash in from your pot to play for real.</p>';return}
   if(loaded!==null){
@@ -1507,7 +1508,7 @@ const LAB = { handler: null, lastWild: 0, opts: { bots: 3, botRate: 0, autoOrbs:
 const labNow = () => Date.now();
 function labInit() {
   const now = labNow();
-  LAB.g = { name: 'Test lab', code: 'LAB000', duration: 10, started_at: null, deadline: null, truce: null, truce_at: null, truce_rate: null, cap: 1000, rate: 0, drain: 15, penalty: 50, stuck_hours: 0, immune_hours: 0, wild_hours: 0, quiet: false };
+  LAB.g = { name: 'Test lab', code: 'LAB000', duration: 1440, started_at: null, deadline: null, truce: null, truce_at: null, truce_rate: null, cap: 1000, rate: 0, drain: 15, penalty: 50, stuck_hours: 0, immune_hours: 0, wild_hours: 0, quiet: false };
   const names = ['You', 'Ana', 'Ben', 'Cal', 'Dee'];
   LAB.players = names.slice(0, 1 + LAB.opts.bots).map((n, i) => ({ id: i ? 'bot' + i : 'me', name: n, photo: null, banked: 0, base: 0, since: now, ready: i > 0, can_fire: false, inventory: {}, immune: 0, streak: 0 }));
   LAB.balls = []; LAB.duels = []; labSpeed();
@@ -1734,7 +1735,10 @@ const LABNEXT = {
   duel: ['Close the duel', () => { $('duelui').classList.remove('show', 'draw'); ONLINE.duel = null; }],
   results: ['Back to the lobby', () => LABJUMPS[0][1]()],
 };
-function labUpdateNext() { const n = LABNEXT[labScene()]; if (n && $('labNext').textContent !== 'Next: ' + n[0] + ' ▶') $('labNext').textContent = 'Next: ' + n[0] + ' ▶'; }
+function labUpdateNext() {
+  const g = LAB.g, left = g.started_at && g.deadline ? Math.max(0, g.deadline - labNow()) : null;
+  const lt = left == null ? 'LAB' : 'LAB · ' + (left > 3600000 ? Math.floor(left / 3600000) + 'h' : left > 60000 ? Math.floor(left / 60000) + 'm' : Math.ceil(left / 1000) + 's');
+  if ($('labBtn').textContent !== lt) $('labBtn').textContent = lt; const n = LABNEXT[labScene()]; if (n && $('labNext').textContent !== 'Next: ' + n[0] + ' ▶') $('labNext').textContent = 'Next: ' + n[0] + ' ▶'; }
 function buildLabPanel() {
   const sl = (id, label, min, max, step, get, set, fmt) => ({ id, label, min, max, step, get, set, fmt: fmt || (v => v) });
   const DURS2 = [[5, '5 min'], [10, '10 min'], [60, '1 hour'], [1440, '1 day'], [4320, '3 days'], [10080, '7 days']];
