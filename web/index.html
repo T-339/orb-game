@@ -66,9 +66,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .toast.show{transform:none}.toast b{display:block;font-size:13px;color:#6b5a3a}
 .online .proto{display:none!important}
 body.lab .proto{display:revert!important}body.lab #windbtn{display:none!important}
-#labbar{position:fixed;left:8px;bottom:max(8px,env(safe-area-inset-bottom));z-index:9;display:flex;gap:6px}
-#labbar[hidden]{display:none}#labbar button{min-height:40px;font-size:14px;padding:0 12px;background:#b44fff;border:0;color:#fff;box-shadow:0 3px 10px #0008}
-#labbar #labNext{background:#ffd166;color:#2a1208;max-width:62vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#labbar{position:fixed;right:0;top:42%;z-index:9}
+#labbar[hidden]{display:none}#labbar button{min-height:48px;min-width:40px;font-size:12px;font-weight:800;padding:0 8px;background:#b44fffcc;border:0;border-radius:14px 0 0 14px;color:#fff;box-shadow:0 3px 10px #0008;writing-mode:vertical-rl;padding:10px 0}
+body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-index:12;padding-top:0}
+.labtop{position:sticky;top:0;z-index:1;display:flex;gap:8px;align-items:center;background:var(--panel);padding:max(10px,env(safe-area-inset-top)) 0 10px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.labtop .grow{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.labtop button{min-height:46px}.labtop .x{width:46px;padding:0;font-size:20px;background:#ff6b57;color:#fff;border:0}
+#labNext{background:#ffd166;color:#2a1208;border:0}
 #labpanel{z-index:10;max-height:80vh}#labpanel .btns button{font-size:14px;min-height:40px;padding:0 10px}
 #labMods button.on,#labDur button.on{background:#ffd166;color:#2a1208;border-color:#ffd166}
 .lh{font-size:17px;margin:18px 0 6px}.lsmall{font-size:14px;color:var(--dim);margin:6px 0}
@@ -161,7 +165,7 @@ body.lab .proto{display:revert!important}body.lab #windbtn{display:none!importan
 <div class="potui" id="potui">
   <div><div class="potlab">Your pot</div><div class="potnum" id="potnum">0</div><div class="potbank" id="potbank" hidden></div><div class="potgroup" id="potgroup"></div><div class="trucebar" id="trucebar" hidden></div><div class="potcap" id="potcap"></div></div>
   <div class="potbot" style="width:100%"><button class="cash" id="cashin">Cash in</button>
-    <button id="fireBtn" hidden style="margin:0 auto 10px;display:block;background:#ffd166;color:#2a1208;border:0">Your orb is loaded: fire it</button>
+    <button id="fireBtn" hidden style="display:none"></button>
     <div class="btns"><button id="windbtn" class="proto">Simulate someone cashing in</button><button id="inviteBtn" hidden>Invite</button><button id="installBtn" hidden>Install app</button><button id="notifBtn" hidden>Turn on notifications</button><button id="potTune">Settings</button></div></div>
 </div>
 <div class="toast" id="toast"></div>
@@ -173,7 +177,7 @@ body.lab .proto{display:revert!important}body.lab #windbtn{display:none!importan
   <button id="slotSpin" class="spinbtn">SPIN</button><button id="slotDone" class="spinbtn" hidden>Collect</button>
   <p class="slotpays">3 diamonds 1000 · 3 sevens 500 · 3 BARs 250 · 3 bells 150 · any pair pays double the icon · a cherry pays 10</p>
 </div></div>
-<div id="labbar" hidden><button id="labBtn">LAB</button><button id="labNext">Next ▶</button></div>
+<div id="labbar" hidden><button id="labBtn" aria-label="Open the test lab">LAB</button></div>
 <div class="drawer" id="labpanel" role="dialog" aria-label="Test lab"></div>
 <div class="countdown" id="countdown"></div>
 <div class="duelui" id="duelui"><div id="duelbox"></div></div>
@@ -620,7 +624,7 @@ $('trymods').innerHTML=Object.entries(MODS).filter(([k])=>k!=='quickdraw').map((
 $('trymods').addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.try;if(!k)return;newPuzzle([k]);$('drawer').classList.remove('open');flash(MODS[k].n)});
 function renderBarrel(){
   const el=$('barrel');
-  const skip=!!(ONLINE&&ONLINE.canFire);$('toPot').textContent=skip?'Skip for now and keep my orb loaded':'Back to your pot';$('toPot').classList.toggle('skiplink',skip);
+  $('toPot').textContent='Back to your pot';$('toPot').style.display=(ONLINE&&ONLINE.canFire)?'none':'';
   if(ONLINE&&ONLINE.saving){el.innerHTML='';return}
   if(ONLINE&&!ONLINE.canFire){el.innerHTML='<p>Practice round, so there\'s nothing to fire. Cash in from your pot to play for real.</p>';return}
   if(loaded!==null){
@@ -979,12 +983,10 @@ function cashIn(){
   if(Math.random()<S.ballChance){
     pot.busy=true;pot.pend/=2;potClear('half');shake=0.4;noiseBurst(0.5,900,200,0.5);navigator.vibrate&&navigator.vibrate([200,80,200]);
     pops.push({t:'CAUGHT!',col:'#ff6b57',c:'A ball was waiting',sub:'Half your pot is gone',age:0});
-    toast('Sent to the family','"You have lost the game"');
     setTimeout(()=>{pot.busy=false;const keep=pot.pend;newPuzzle([]);potRun={pend:keep};hudScore()},1900);
   }else{
     pot.bank+=amt;pot.pend=0;potClear('bank');savePot();popSound();jingle();navigator.vibrate&&navigator.vibrate([30,30,30,30,120]);
     pops.push({t:'+'+amt,col:'#ffd166',c:'BANKED',sub:'',age:0});
-    toast('Sent to everyone else','"You lost the game"');
   }
 }
 function potStep(dt){
@@ -1055,6 +1057,12 @@ function potDraw(){
   const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0b2229');bg.addColorStop(.6,'#14313a');bg.addColorStop(1,'#1d1408');
   ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
   ctx.save();if(shake>0){const m=shake*26;ctx.translate((Math.random()-.5)*m,(Math.random()-.5)*m)}
+  // banked total, big and translucent behind everything
+  {const bv=Math.round(pot.bankShown||pot.bank||0).toLocaleString(),by=G.top+(G.ground-G.top)*0.2;
+   ctx.textAlign='center';ctx.textBaseline='middle';let fs=Math.min(W*0.26,150);ctx.font='800 '+fs+'px Rubik,sans-serif';
+   while(ctx.measureText(bv).width>W*0.92&&fs>30){fs-=6;ctx.font='800 '+fs+'px Rubik,sans-serif'}
+   ctx.shadowColor='#39ff8c';ctx.fillStyle='#39ff8c';ctx.globalAlpha=0.22;ctx.shadowBlur=40;ctx.fillText(bv,W/2,by);ctx.globalAlpha=0.38;ctx.shadowBlur=14;ctx.fillText(bv,W/2,by);
+   ctx.shadowBlur=0;ctx.globalAlpha=0.5;ctx.font='700 16px Rubik,sans-serif';ctx.fillText('B A N K E D',W/2,by-fs*0.62);ctx.globalAlpha=1}
   // warm glow behind the pile
   let mh=0;for(let i=0;i<G.n;i++)mh=Math.max(mh,pot.h[i]|0);const pileH=mh*G.ch;
   const gl=ctx.createRadialGradient(W/2,G.ground,10,W/2,G.ground,Math.max(90,pileH*1.7+70));gl.addColorStop(0,'#ffd16666');gl.addColorStop(1,'#ffd16600');
@@ -1080,9 +1088,7 @@ function potDraw(){
   // front lip with the banked score on it, like an arcade LED panel
   const lip=ctx.createLinearGradient(0,G.lip,0,G.lip+46);lip.addColorStop(0,'#e8c060');lip.addColorStop(0.15,'#8a6420');lip.addColorStop(1,'#2a1d0c');
   ctx.fillStyle=lip;ctx.fillRect(0,G.lip,W,46);
-  ctx.fillStyle='#120c04';ctx.fillRect(W/2-110,G.lip+8,220,30);ctx.strokeStyle='#d8a940';ctx.lineWidth=1.5;ctx.strokeRect(W/2-110,G.lip+8,220,30);
-  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 17px Rubik,sans-serif';ctx.fillStyle='#ffd166';ctx.shadowColor='#ffb020';ctx.shadowBlur=8;
-  ctx.fillText('BANKED  '+Math.round(pot.bankShown||pot.bank||0).toLocaleString(),W/2,G.lip+24);ctx.shadowBlur=0;
+  // (banked is drawn big in the background)
   // coins in flight: spilling off the lip, blown away, or scattered
   for(const f of pot.flying){if(f.delay&&f.age<f.delay)continue;
     if(f.icon)drawIcon(f.icon,f.x,f.y,f.size,f.rot);else drawCoinS(f.x,f.y,G.cw*0.62,0.5,.6,Math.floor(f.rot*1.3+8000))}
@@ -1119,7 +1125,7 @@ async function rpc(fn, args) {
 async function netBoot() {
   if (LABMODE) {
     labInit(); sbc = labClient(); document.body.classList.add('online', 'lab');
-    $('build').textContent = 'Test lab: nothing here touches the real game'; $('labbar').hidden = false; buildLabPanel();
+    $('build').textContent = 'Test lab: nothing here touches the real game'; $('labbar').hidden = false; document.body.classList.add('lab'); buildLabPanel();
     await netRefresh(true);
     setInterval(labTick, 1000);
     setInterval(() => { if (ONLINE) netRefresh().catch(() => {}); }, 3000);
@@ -1163,7 +1169,7 @@ async function netRefresh(first) {
   ONLINE.group.truceRate = Number(st.group.truce_rate) || 0;
   ONLINE.duel = st.duel || null; renderDuel();
   renderTruce();
-  $('fireBtn').hidden = !(st.me.can_fire && st.group.started && !st.group.ended);
+  if (st.me.can_fire && st.group.started && !st.group.ended && mode === 'pot' && !pot.busy && !$('win').classList.contains('show')) { ONLINE.canFire = true; $('fireBtn').onclick(); }
   if (st.me.slot_spins > 0 && mode === 'pot' && !$('slotui').classList.contains('show') && !slotState.busy) openSlot(st.me.slot_spins);
   for (const k of Object.keys(bank)) delete bank[k];
   Object.assign(bank, st.me.inventory || {});
@@ -1274,7 +1280,7 @@ async function cashInOnline() {
     pot.pend = Number(r.pending) * (r.resumed ? 1 : 2);
     if (!r.resumed) { pot.pend /= 2; potClear('half'); shake = 0.4; noiseBurst(0.5, 900, 200, 0.5); navigator.vibrate && navigator.vibrate([200, 80, 200]);
       pops.push({ t: 'CAUGHT!', col: '#ff6b57', c: 'A ball was waiting', sub: 'Half your pot is gone', age: 0 });
-      toast('Sent to the family', '"' + ONLINE.me.name + ' has lost the game"'); }
+ }
     else pops.push({ t: 'BALL WAITING', col: '#ff6b57', c: 'Finish your puzzle', sub: '', age: 0 });
     pot.bank = Number(r.banked);
     setTimeout(() => {
@@ -1289,7 +1295,6 @@ async function cashInOnline() {
     pot.bank = Number(r.banked); pot.pend = 0; potClear('bank'); popSound(); jingle(); pot.busy = false;
     navigator.vibrate && navigator.vibrate([30, 30, 30, 30, 120]);
     pops.push({ t: '+' + amt, col: '#ffd166', c: 'BANKED', sub: '', age: 0 });
-    toast('Sent to everyone else', '"You lost the game"');
   }
 }
 
@@ -1791,7 +1796,7 @@ function labClient() {
 /* ----- lab panel: jump anywhere, step through with Next, change every variable ----- */
 const labMods = new Set();
 function labEnsureStarted() { if (!LAB.g.started_at) labStart(); }
-function labCloseAll() { $('slotui').classList.remove('show', 'jackpot'); slotState.spins = 0; for (const d of LAB.duels) if (d.status === 'pending' || d.status === 'armed') { d.status = 'void'; d.finished = labNow() - 20000; } for (const id of ['win', 'pegui', 'resultsui', 'lobbyui']) $(id).classList.remove('show'); for (const id of ['drawer', 'labpanel']) $(id).classList.remove('open'); if (ONLINE) { ONLINE.duel = null; } $('duelui').classList.remove('show', 'draw'); }
+function labCloseAll() { { const me = LAB.players && LAB.players.find(p => p.id === 'me'); if (me) { me.slot = 0; me.can_fire = false; } } $('slotui').classList.remove('show', 'jackpot'); slotState.spins = 0; for (const d of LAB.duels) if (d.status === 'pending' || d.status === 'armed') { d.status = 'void'; d.finished = labNow() - 20000; } for (const id of ['win', 'pegui', 'resultsui', 'lobbyui']) $(id).classList.remove('show'); for (const id of ['drawer', 'labpanel']) $(id).classList.remove('open'); if (ONLINE) { ONLINE.duel = null; } $('duelui').classList.remove('show', 'draw'); }
 async function labGoPot() { labCloseAll(); ONLINE.endShown = false; await netRefresh(); goPot(); }
 function labMyBall(mod, status) {
   const me = labP('me'); LAB.balls.filter(b => b.target === 'me' && (b.status === 'waiting' || b.status === 'playing')).forEach(b => b.status = 'solved');
@@ -1846,7 +1851,7 @@ const LABNEXT = {
 function labUpdateNext() {
   const g = LAB.g, left = g.started_at && g.deadline ? Math.max(0, g.deadline - labNow()) : null;
   const lt = left == null ? 'LAB' : 'LAB · ' + (left > 3600000 ? Math.floor(left / 3600000) + 'h' : left > 60000 ? Math.floor(left / 60000) + 'm' : Math.ceil(left / 1000) + 's');
-  if ($('labBtn').textContent !== lt) $('labBtn').textContent = lt; const n = LABNEXT[labScene()]; if (n && $('labNext').textContent !== 'Next: ' + n[0] + ' ▶') $('labNext').textContent = 'Next: ' + n[0] + ' ▶'; }
+  if ($('labTime') && $('labTime').textContent !== lt) $('labTime').textContent = lt; const n = LABNEXT[labScene()]; if (n && $('labNext').textContent !== 'Next: ' + n[0] + ' ▶') $('labNext').textContent = 'Next: ' + n[0] + ' ▶'; }
 function buildLabPanel() {
   const sl = (id, label, min, max, step, get, set, fmt) => ({ id, label, min, max, step, get, set, fmt: fmt || (v => v) });
   const DURS2 = [[5, '5 min'], [10, '10 min'], [60, '1 hour'], [1440, '1 day'], [4320, '3 days'], [10080, '7 days']];
@@ -1872,13 +1877,13 @@ function buildLabPanel() {
     sl('slot', 'Slot machine chance per icon tap (%)', 0, 100, 1, () => Math.round((LAB.opts.slotChance ?? 1 / 14) * 100), v => { LAB.opts.slotChance = v / 100; }),
   ];
   const p = $('labpanel');
-  p.innerHTML = '<h2>Test lab</h2><p>Nothing here touches the real game. Bots play the other seats. Use Next ▶ at the top to step through, or jump straight to any screen.</p>' +
+  p.innerHTML = '<div class="labtop"><b id="labTime">LAB</b><button id="labNext" class="grow">Next ▶</button><button id="labClose" class="x" aria-label="Close">✕</button></div><h2>Test lab</h2><p>Nothing here touches the real game. Bots play the other seats. Next ▶ at the top moves on from whatever screen you are on, ✕ closes this panel, or jump straight to any screen below.</p>' +
     '<h2 style="margin-top:14px">Jump to</h2><div class="btns" id="labJumps">' + LABJUMPS.map((j, i) => '<button data-j="' + i + '">' + j[0] + '</button>').join('') + '</div>' +
     '<h2 style="margin-top:14px">Modifiers for the ball game and the board</h2><div class="btns" id="labMods">' + Object.entries(MODS).map(([k, m]) => '<button data-m="' + k + '">' + m.n + '</button>').join('') + '</div>' +
     '<h2 style="margin-top:14px">Game length</h2><p>Sets every speed the way the real server does.</p><div class="btns" id="labDur">' + DURS2.map(([m, l]) => '<button data-d="' + m + '">' + l + '</button>').join('') + '</div>' +
     '<label class="tog"><input type="checkbox" id="labAuto" checked> Orbs drop on players automatically</label>' +
     '<h2 style="margin-top:14px">Numbers</h2><div id="labVars">' + VARS.map(v => '<div class="row"><label for="lv_' + v.id + '">' + v.label + '</label><output id="lo_' + v.id + '"></output><input type="range" id="lv_' + v.id + '" min="' + v.min + '" max="' + v.max + '" step="' + v.step + '"></div>').join('') + '</div>' +
-    '<div class="btns"><button id="labPhys">Ball physics settings</button><button id="labClose">Close</button></div>';
+    '<div class="btns"><button id="labPhys">Ball physics settings</button></div>';
   const sync = () => { for (const v of VARS) { const val = v.get(); if (document.activeElement !== $('lv_' + v.id)) $('lv_' + v.id).value = val; $('lo_' + v.id).textContent = val; }
     document.querySelectorAll('#labMods button').forEach(b => b.classList.toggle('on', labMods.has(b.dataset.m)));
     document.querySelectorAll('#labDur button').forEach(b => b.classList.toggle('on', Number(b.dataset.d) === LAB.g.duration)); };
@@ -1887,10 +1892,14 @@ function buildLabPanel() {
   $('labMods').addEventListener('click', e => { const k = e.target.dataset && e.target.dataset.m; if (!k) return; labMods.has(k) ? labMods.delete(k) : labMods.add(k); sync(); });
   $('labDur').addEventListener('click', e => { const d = e.target.dataset && e.target.dataset.d; if (!d) return; LAB.g.duration = Number(d); labSpeed(); if (LAB.g.started_at) LAB.g.deadline = LAB.g.started_at + LAB.g.duration * 60000; sync(); netRefresh().catch(() => {}); });
   $('labAuto').addEventListener('change', e => { LAB.opts.autoOrbs = e.target.checked; });
+  if ($('drawer').prepend) { const d = $('drawer'), bar = document.createElement('div'); bar.className = 'labtop';
+    bar.innerHTML = '<b class="grow">Ball physics</b><button id="physBack">Lab</button><button class="x" id="physX" aria-label="Close">✕</button>'; d.prepend(bar);
+    $('physX').onclick = () => d.classList.remove('open'); $('physBack').onclick = () => { d.classList.remove('open'); sync(); $('labpanel').classList.add('open'); };
+    const ot = $('openTune'); if (ot) ot.style.display = 'none'; }
   $('labPhys').onclick = () => { $('labpanel').classList.remove('open'); $('drawer').classList.add('open'); };
   $('labClose').onclick = () => $('labpanel').classList.remove('open');
   $('labBtn').onclick = () => { sync(); $('labpanel').classList.add('open'); };
-  $('labNext').onclick = async () => { const n = LABNEXT[labScene()]; if (n) try { await n[1](); } catch (err) { toast('Lab', err.message); } };
+  $('labNext').onclick = async () => { const n = LABNEXT[labScene()]; $('labpanel').classList.remove('open'); if (n) try { await n[1](); } catch (err) { toast('Lab', err.message); } };
   setInterval(() => { labUpdateNext(); if ($('labpanel').classList.contains('open')) sync(); }, 400);
 }
 
