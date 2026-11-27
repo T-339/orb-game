@@ -85,6 +85,8 @@ alter table public.groups add column if not exists truce_at timestamptz;
 alter table public.groups add column if not exists truce_rate numeric;
 alter table public.players add column if not exists last_icon_at timestamptz;
 alter table public.players add column if not exists slot_spins int not null default 0;
+alter table public.players add column if not exists icon_run text;
+alter table public.players add column if not exists icon_run_n int not null default 0;
 
 create table if not exists public.duels(
   id uuid primary key default gen_random_uuid(),
@@ -650,7 +652,7 @@ begin
          snapshot_done = false, ended_notified = false where id = gid;
   perform public._apply_speed(gid);
   update public.players set banked = 0, final_banked = null, pending_base = 0, pending_since = now(),
-         can_fire = false, inventory = '{}'::jsonb, immune_until = null, streak = 0, ready = false, slot_spins = 0
+         can_fire = false, inventory = '{}'::jsonb, immune_until = null, streak = 0, ready = false, slot_spins = 0, icon_run = null, icon_run_n = 0
    where group_id = gid;
   insert into public.events(group_id, kind) values (gid, 'ready');
 end $$;
@@ -687,7 +689,7 @@ end $$;
 -- with one spin per icon left on the player's pile
 create or replace function public.tap_icon(p_icon text, p_pile int default 0) returns json
 language plpgsql security definer set search_path = public as $$
-declare p public.players; g public.groups; v int;
+declare p public.players; g public.groups; v int; run int; triple boolean := false;
 begin
   select * into p from public.players where id = auth.uid() for update;
   if not found then raise exception 'not in a game'; end if;
@@ -695,12 +697,17 @@ begin
   if g.started_at is null or now() >= g.deadline then return json_build_object('points', 0, 'slot_spins', p.slot_spins); end if;
   if p.last_icon_at > now() - interval '0.6 seconds' then return json_build_object('points', 0, 'slot_spins', p.slot_spins); end if;
   v := public._icon_value(p_icon);
-  update public.players set banked = banked + v, last_icon_at = now() where id = p.id;
+  if v = 0 then return json_build_object('points', 0, 'slot_spins', p.slot_spins); end if;
+  -- three of the same icon tapped in a row pays 1000
+  if p.icon_run = p_icon then run := p.icon_run_n + 1; else run := 1; end if;
+  if run >= 3 then v := v + 1000; triple := true; end if;
+  update public.players set banked = banked + v, last_icon_at = now(),
+    icon_run = case when triple then null else p_icon end, icon_run_n = case when triple then 0 else run end where id = p.id;
   if p.slot_spins = 0 and random() < 1.0 / 14 then
     update public.players set slot_spins = greatest(1, least(9, coalesce(p_pile, 0))) where id = p.id;
   end if;
   select * into p from public.players where id = p.id;
-  return json_build_object('points', v, 'slot_spins', p.slot_spins, 'banked', round(p.banked));
+  return json_build_object('points', v, 'slot_spins', p.slot_spins, 'banked', round(p.banked), 'run', case when triple then 3 else run end, 'triple', triple);
 end $$;
 
 create or replace function public.slot_spin() returns json
