@@ -83,6 +83,8 @@ alter table public.players add column if not exists ready boolean not null defau
 alter table public.groups add column if not exists truce_target numeric;
 alter table public.groups add column if not exists truce_at timestamptz;
 alter table public.groups add column if not exists truce_rate numeric;
+alter table public.players add column if not exists last_icon_at timestamptz;
+alter table public.players add column if not exists slot_spins int not null default 0;
 
 create table if not exists public.duels(
   id uuid primary key default gen_random_uuid(),
@@ -386,7 +388,7 @@ begin
     'now', now(),
     'me', json_build_object('id', p.id, 'name', p.name, 'photo', p.photo_path,
       'banked', round(p.banked), 'pending', round(public._pending(p, g), 2),
-      'inventory', p.inventory, 'can_fire', p.can_fire, 'ready', p.ready),
+      'inventory', p.inventory, 'can_fire', p.can_fire, 'ready', p.ready, 'slot_spins', p.slot_spins),
     'group', json_build_object('id', g.id, 'name', g.name, 'code', g.code, 'deadline', g.deadline,
       'started', g.started_at is not null, 'duration', g.duration_minutes, 'truce', g.truce_target,
       'truce_at', g.truce_at, 'truce_rate', g.truce_rate,
@@ -648,7 +650,7 @@ begin
          snapshot_done = false, ended_notified = false where id = gid;
   perform public._apply_speed(gid);
   update public.players set banked = 0, final_banked = null, pending_base = 0, pending_since = now(),
-         can_fire = false, inventory = '{}'::jsonb, immune_until = null, streak = 0, ready = false
+         can_fire = false, inventory = '{}'::jsonb, immune_until = null, streak = 0, ready = false, slot_spins = 0
    where group_id = gid;
   insert into public.events(group_id, kind) values (gid, 'ready');
 end $$;
@@ -665,6 +667,65 @@ begin
   perform public._reset_group(g.id);
 end $$;
 
+-- ---------- icons on the cash-in screen and the slot machine ----------
+create or replace function public._icon_value(k text) returns int language sql immutable as $$
+  select case k when 'diamond' then 100 when 'seven' then 75 when 'crown' then 60 when 'bar' then 50 when 'barblue' then 50
+    when 'bell' then 40 when 'star' then 35 when 'horseshoe' then 30 when 'clover' then 30 when 'heart' then 25 when 'cherry' then 20
+    when 'melon' then 15 when 'grapes' then 15 when 'orange' then 10 when 'lemon' then 10 when 'coin' then 10 else 0 end
+$$;
+
+-- one reel: cherries and lemons common, diamonds rare (weights 6,6,5,5,4,3,2,1 out of 32)
+create or replace function public._reel() returns text language plpgsql volatile as $$
+declare r numeric := random() * 32;
+begin
+  if r < 6 then return 'cherry'; elsif r < 12 then return 'lemon'; elsif r < 17 then return 'orange';
+  elsif r < 22 then return 'grapes'; elsif r < 26 then return 'bell'; elsif r < 29 then return 'bar';
+  elsif r < 31 then return 'seven'; else return 'diamond'; end if;
+end $$;
+
+-- tapping an icon pays its value into banked, and has a 1 in 14 chance of starting the slot machine
+-- with one spin per icon left on the player's pile
+create or replace function public.tap_icon(p_icon text, p_pile int default 0) returns json
+language plpgsql security definer set search_path = public as $$
+declare p public.players; g public.groups; v int;
+begin
+  select * into p from public.players where id = auth.uid() for update;
+  if not found then raise exception 'not in a game'; end if;
+  select * into g from public.groups where id = p.group_id;
+  if g.started_at is null or now() >= g.deadline then return json_build_object('points', 0, 'slot_spins', p.slot_spins); end if;
+  if p.last_icon_at > now() - interval '0.6 seconds' then return json_build_object('points', 0, 'slot_spins', p.slot_spins); end if;
+  v := public._icon_value(p_icon);
+  update public.players set banked = banked + v, last_icon_at = now() where id = p.id;
+  if p.slot_spins = 0 and random() < 1.0 / 14 then
+    update public.players set slot_spins = greatest(1, least(9, coalesce(p_pile, 0))) where id = p.id;
+  end if;
+  select * into p from public.players where id = p.id;
+  return json_build_object('points', v, 'slot_spins', p.slot_spins, 'banked', round(p.banked));
+end $$;
+
+create or replace function public.slot_spin() returns json
+language plpgsql security definer set search_path = public as $$
+declare p public.players; g public.groups; r1 text; r2 text; r3 text; pay int := 0;
+begin
+  select * into p from public.players where id = auth.uid() for update;
+  if not found then raise exception 'not in a game'; end if;
+  select * into g from public.groups where id = p.group_id;
+  if p.slot_spins < 1 then raise exception 'no spins left'; end if;
+  if g.deadline is not null and now() >= g.deadline then
+    update public.players set slot_spins = 0 where id = p.id; raise exception 'the round is over';
+  end if;
+  r1 := public._reel(); r2 := public._reel(); r3 := public._reel();
+  if r1 = r2 and r2 = r3 then
+    pay := case r1 when 'diamond' then 1000 when 'seven' then 500 when 'bar' then 250 when 'bell' then 150
+                   when 'grapes' then 100 when 'orange' then 80 when 'cherry' then 80 else 60 end;
+  elsif r1 = r2 or r1 = r3 then pay := public._icon_value(r1) * 2;
+  elsif r2 = r3 then pay := public._icon_value(r2) * 2;
+  elsif 'cherry' in (r1, r2, r3) then pay := 10;
+  end if;
+  update public.players set banked = banked + pay, slot_spins = slot_spins - 1 where id = p.id;
+  return json_build_object('reels', json_build_array(r1, r2, r3), 'payout', pay, 'spins_left', p.slot_spins - 1, 'banked', round(p.banked + pay));
+end $$;
+
 -- ---------- move running games onto the new defaults ----------
 alter table public.groups alter column pot_rate set default 120;
 alter table public.groups alter column wild_hours set default 0.25;
@@ -675,7 +736,7 @@ update public.groups set wild_hours = 0.25 where wild_hours = 6;
 revoke all on all tables in schema public from anon, authenticated;
 grant select on public.events to authenticated;
 revoke execute on all functions in schema public from public, anon;
-grant execute on function public.create_group(text, text, int), public.set_ready(boolean), public.start_now(), public.set_duration(int), public.reset_to_lobby(), public.duel_respond(boolean), public.duel_tap(), public.join_group(text, text), public.leave_group(),
+grant execute on function public.create_group(text, text, int), public.set_ready(boolean), public.start_now(), public.set_duration(int), public.reset_to_lobby(), public.duel_respond(boolean), public.duel_tap(), public.tap_icon(text, int), public.slot_spin(), public.join_group(text, text), public.leave_group(),
   public.set_profile(text, text), public.save_push(text, text, text), public.my_state(), public.cash_in(),
   public.finish_ball(uuid, numeric, int, numeric, jsonb), public.fire(uuid[], text, numeric), public.results(),
   public.admin_settings(jsonb), public._my_group() to authenticated;

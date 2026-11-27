@@ -87,6 +87,18 @@ body.lab .proto{display:revert!important}body.lab #windbtn{display:none!importan
 .duelui p{font-size:18px;margin:8px auto;max-width:340px}.duelui .btns{justify-content:center;margin-top:18px}
 .duelui .huge{font:800 96px/1 Rubik,system-ui,sans-serif;color:#ffd166;text-shadow:0 0 30px #ffd16688}
 .duelui.draw{background:#ffd166}.duelui.draw h1,.duelui.draw .huge,.duelui.draw p{color:#2a1208}
+.slotui{position:fixed;inset:0;display:none;place-items:center;background:#0b2229d9;z-index:7;padding:16px}
+.slotui.show{display:grid}
+.slotbox{width:min(360px,100%);background:linear-gradient(#ffe7a0,#d8a940 18%,#8a6420);border-radius:24px;padding:14px 14px 16px;text-align:center;box-shadow:0 0 0 4px #2a1208,0 0 40px #ffd16688}
+.slottitle{font:800 34px/1 Rubik,system-ui,sans-serif;color:#ff4fa3;text-shadow:0 0 12px #ff4fa3,0 2px 0 #2a1208;letter-spacing:4px;margin:4px 0 10px}
+.reels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;background:#120c04;padding:10px;border-radius:14px;box-shadow:inset 0 0 0 3px #ff4fa3,inset 0 0 18px #ff4fa388}
+.reel{aspect-ratio:1;background:radial-gradient(#2a2218,#0d0905);border-radius:10px;display:grid;place-items:center;overflow:hidden;transition:transform .12s}
+.reel.thunk{transform:translateY(4px)}.reel img{width:86%;height:86%;object-fit:contain}
+.slotwin{font:800 26px/1.2 Rubik,system-ui,sans-serif;color:#2a1208;min-height:32px;margin:10px 0 2px}
+.slotui.jackpot .slotwin{color:#fff;text-shadow:0 0 12px #ff4fa3,0 2px 0 #2a1208}
+.slotbox p{margin:4px 0;color:#2a1208;font-weight:600}.slotbox .slotpays{font-size:12px;font-weight:500;opacity:.8;margin-top:10px}
+.spinbtn{width:100%;min-height:58px;font:800 24px Rubik,system-ui,sans-serif;background:#ff4fa3;color:#fff;border:0;border-radius:16px;box-shadow:0 5px 0 #a3226a;margin-top:6px}
+.spinbtn:active{transform:translateY(3px);box-shadow:0 2px 0 #a3226a}.spinbtn[disabled]{opacity:.7}
 .potgroup{font-size:14px;color:var(--dim);margin-top:2px}
 .joinui,.resultsui{position:fixed;inset:0;display:none;place-items:center;background:#0b2229f2;padding:20px;z-index:4;overflow-y:auto}
 .joinui.show,.resultsui.show{display:grid}
@@ -153,6 +165,14 @@ body.lab .proto{display:revert!important}body.lab #windbtn{display:none!importan
     <div class="btns"><button id="windbtn" class="proto">Simulate someone cashing in</button><button id="inviteBtn" hidden>Invite</button><button id="installBtn" hidden>Install app</button><button id="notifBtn" hidden>Turn on notifications</button><button id="potTune">Settings</button></div></div>
 </div>
 <div class="toast" id="toast"></div>
+<div class="slotui" id="slotui"><div class="slotbox">
+  <div class="slottitle">SLOTS</div>
+  <div class="reels"><div class="reel"><img id="reel0" alt=""></div><div class="reel"><img id="reel1" alt=""></div><div class="reel"><img id="reel2" alt=""></div></div>
+  <div class="slotwin" id="slotWin"></div>
+  <p id="slotSpins"></p>
+  <button id="slotSpin" class="spinbtn">SPIN</button><button id="slotDone" class="spinbtn" hidden>Collect</button>
+  <p class="slotpays">3 diamonds 1000 · 3 sevens 500 · 3 BARs 250 · 3 bells 150 · any pair pays double the icon · a cherry pays 10</p>
+</div></div>
 <div id="labbar" hidden><button id="labBtn">LAB</button><button id="labNext">Next ▶</button></div>
 <div class="drawer" id="labpanel" role="dialog" aria-label="Test lab"></div>
 <div class="countdown" id="countdown"></div>
@@ -531,7 +551,7 @@ function loop(t){
 let pts=null;
 cv.addEventListener('pointerdown',e=>{
   ensureAudio();
-  if(mode==='pot')return;
+  if(mode==='pot'){potTap(e.clientX,e.clientY);return}
   if(mode==='peg'){pegDown(e.clientX,e.clientY);return}
   if(placing){const t=pick(e.clientX,e.clientY);if(t){tile=t;saveTile();tileFlick=0;tileNext=performance.now()/1000+S.tileJump;flash('Tile placed')}placing=false;$('help').style.opacity=0;return}
   if(done)return;const p=proj();
@@ -807,13 +827,18 @@ $('removeTile').onclick=()=>{tile=null;saveTile();flash('Tile removed')};
 
 /* ---------- pot screen ---------- */
 let potRun=null;
-const pot={news:[],icons:[],drops:[],dribT:0,iconT:2,pend:0,bank:0,coins:[],fall:[],flying:[],h:[],count:0,wind:0,busy:false,tw:[],saveT:0};
+const pot={flo:[],news:[],icons:[],drops:[],dribT:0,iconT:2,pend:0,bank:0,coins:[],fall:[],flying:[],h:[],count:0,wind:0,busy:false,tw:[],saveT:0};
 try{const sv=JSON.parse(localStorage.getItem('orbPot')||'null');
   if(sv){pot.bank=sv.bank||0;pot.pend=Math.min(S.potCap,(sv.pend||0)+S.potRate*Math.max(0,(Date.now()-(sv.t||Date.now()))/1000))}}catch(e){}
 function savePot(){try{localStorage.setItem('orbPot',JSON.stringify({bank:pot.bank,pend:pot.pend,t:Date.now()}))}catch(e){}}
 const SLOPE=3;
 const SPR={};
 const ICONS=['seven','bell','lemon','cherry','bar','diamond','clover','barblue','melon','grapes','crown','horseshoe','star','orange','heart','coin'];
+const ICONVAL={diamond:100,seven:75,crown:60,bar:50,barblue:50,bell:40,star:35,horseshoe:30,clover:30,heart:25,cherry:20,melon:15,grapes:15,orange:10,lemon:10,coin:10};
+const REEL=[['cherry',6],['lemon',6],['orange',5],['grapes',5],['bell',4],['bar',3],['seven',2],['diamond',1]];
+const TRIPLE={diamond:1000,seven:500,bar:250,bell:150,grapes:100,orange:80,cherry:80,lemon:60};
+function slotRoll(){const pick=()=>{let r=Math.random()*32;for(const[k,w]of REEL){if((r-=w)<0)return k}return'lemon'};return[pick(),pick(),pick()]}
+function slotPay(r){if(r[0]===r[1]&&r[1]===r[2])return TRIPLE[r[0]];if(r[0]===r[1]||r[0]===r[2])return ICONVAL[r[0]]*2;if(r[1]===r[2])return ICONVAL[r[1]]*2;return r.includes('cherry')?10:0}
 const FX=['glint','starburst','ring','glitter','pinkring','shower','burst','flare'];
 for(const n of [...[0,1,2,3,4,5,6,7].map(i=>'coin'+i),...ICONS.map(i=>'icon_'+i),...FX.map(i=>'fx_'+i)]){
   const im=new Image();im.onload=()=>{SPR[n]=im};im.onerror=()=>{};im.src='sprites/'+n+'.png';
@@ -881,6 +906,63 @@ function jingle(){
     o.type='square';o.frequency.value=1800+Math.random()*1600;g.gain.setValueAtTime(0.03,st);g.gain.exponentialRampToValueAtTime(0.001,st+0.08);
     o.connect(g);g.connect(ac.destination);o.start(st);o.stop(st+0.09)}}catch(e){}
 }
+let lastIconTap=0;
+function potTap(x,y){
+  if(pot.busy||$('slotui').classList.contains('show'))return;
+  const hit=(list)=>{let best=-1,bd=1e9;list.forEach((d,i)=>{const r=Math.hypot(x-d.x,y-d.y);if(r<Math.max(30,d.size*0.75)&&r<bd){bd=r;best=i}});return best};
+  let i=hit(pot.icons),from=pot.icons;if(i<0){i=hit(pot.drops);from=pot.drops}
+  if(i<0)return;
+  const now=performance.now();if(now-lastIconTap<600)return;lastIconTap=now;
+  const d=from.splice(i,1)[0],v=ICONVAL[d.n]||10;
+  pot.flo.push({x:d.x,y:d.y-10,t:'+'+v,age:0,big:v>=60});pot.tw.push({x:d.x,y:d.y,age:0,big:true});
+  navigator.vibrate&&navigator.vibrate(v>=60?[20,30,40]:20);if(v>=60)jingle();
+  iconCollected(d.n,v);
+}
+async function iconCollected(n,v){
+  if(ONLINE){
+    try{const r=await rpc('tap_icon',{p_icon:n,p_pile:pot.icons.length});
+      if(r.banked!=null)pot.bank=Number(r.banked);
+      if(r.slot_spins>0)openSlot(r.slot_spins);
+    }catch(e){}
+  }else{
+    pot.bank+=v;savePot();
+    if(!slotState.spins&&Math.random()<1/14)openSlot(Math.max(1,Math.min(9,pot.icons.length)));
+  }
+}
+/* ---------- slot machine ---------- */
+const slotState={spins:0,busy:false,total:0};
+function openSlot(spins){
+  slotState.spins=spins;slotState.total=0;
+  const ui=$('slotui');if(!ui.classList.contains('show')){ui.classList.add('show');popSound();navigator.vibrate&&navigator.vibrate([60,40,60,40,160]);
+    for(let k=0;k<3;k++)$('reel'+k).src='sprites/icon_'+['seven','seven','seven'][k]+'.png';$('slotWin').textContent='JACKPOT CHANCE!';}
+  renderSlot();
+}
+function renderSlot(){
+  $('slotSpins').textContent=slotState.spins+(slotState.spins===1?' spin':' spins')+' left'+(slotState.total?' · won '+slotState.total+' so far':'');
+  $('slotSpin').hidden=slotState.spins<1;$('slotDone').hidden=slotState.spins>0;
+  $('slotDone').textContent=slotState.total?'Collect '+slotState.total:'Close';
+}
+async function slotSpin(){
+  if(slotState.busy||slotState.spins<1)return;slotState.busy=true;$('slotSpin').disabled=true;$('slotWin').textContent='';
+  // each spin uses up one icon from your pile
+  const ic=pot.icons.pop();if(ic)pot.flying.push({x:ic.x,y:ic.y,vx:0,vy:-900,g:-200,rot:0,vr:6,age:0,icon:ic.n,size:ic.size});
+  const all=REEL.map(r=>r[0]),stop=[false,false,false];
+  const anim=setInterval(()=>{for(let k=0;k<3;k++)if(!stop[k]){$('reel'+k).src='sprites/icon_'+all[Math.floor(Math.random()*all.length)]+'.png';tick()}},70);
+  let res;
+  try{
+    if(ONLINE){res=await rpc('slot_spin');}
+    else{const reels=slotRoll();const pay=slotPay(reels);pot.bank+=pay;savePot();res={reels,payout:pay,spins_left:slotState.spins-1}}
+  }catch(e){clearInterval(anim);slotState.busy=false;$('slotSpin').disabled=false;slotState.spins=0;renderSlot();$('slotWin').textContent=e.message;return}
+  for(let k=0;k<3;k++){await new Promise(r=>setTimeout(r,k?320:620));stop[k]=true;$('reel'+k).src='sprites/icon_'+res.reels[k]+'.png';$('reel'+k).parentElement.classList.add('thunk');setTimeout(()=>$('reel'+k).parentElement.classList.remove('thunk'),180)}
+  clearInterval(anim);
+  slotState.spins=res.spins_left;slotState.total+=res.payout;if(res.banked!=null)pot.bank=Number(res.banked);
+  const big=res.payout>=150;
+  $('slotWin').textContent=res.payout?(res.reels[0]===res.reels[1]&&res.reels[1]===res.reels[2]?(big?'JACKPOT! ':'THREE OF A KIND! ')+'+'+res.payout:'+'+res.payout):'No win';
+  $('slotui').classList.toggle('jackpot',big);
+  if(res.payout){popSound();if(big){jingle();navigator.vibrate&&navigator.vibrate([80,40,80,40,240])}}
+  slotState.busy=false;$('slotSpin').disabled=false;renderSlot();
+}
+function tick(){if(!ac)return;try{const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=320+Math.random()*80;g.gain.setValueAtTime(0.015,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.03);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+0.04)}catch(e){}}
 function windAway(){
   ensureAudio();if(mode!=='pot'||pot.busy)return;
   const lost=Math.round(pot.pend);potClear('wind');pot.pend=0;pot.wind=1.4;savePot();noiseBurst(1.3,300,1800,0.5);
@@ -932,6 +1014,7 @@ function potStep(dt){
   pot.flying=pot.flying.filter(f=>f.age<5&&f.y<H+60&&f.y>-120&&f.x>-80&&f.x<W+80);
   pot.wind=Math.max(0,pot.wind-dt);
   for(const n of pot.news)n.age+=dt;pot.news=pot.news.filter(n=>n.age<5);
+  for(const f of pot.flo){f.age+=dt;f.y-=50*dt}pot.flo=pot.flo.filter(f=>f.age<1.2);
   if(pot.coins.length&&Math.random()<dt*6){const c=pot.coins[Math.floor(Math.random()*pot.coins.length)];pot.tw.push({x:(c.c+.5)*G.cw+c.j,y:G.ground-c.l*G.ch-3,age:0})}
   for(const t of pot.tw)t.age+=dt;pot.tw=pot.tw.filter(t=>t.age<0.6);
   $('potnum').textContent=ONLINE?pot.pend.toLocaleString(undefined,{minimumFractionDigits:1,maximumFractionDigits:1}):Math.floor(pot.pend).toLocaleString();
@@ -1000,6 +1083,9 @@ function potDraw(){
   // coins in flight: spilling off the lip, blown away, or scattered
   for(const f of pot.flying){if(f.delay&&f.age<f.delay)continue;
     if(f.icon)drawIcon(f.icon,f.x,f.y,f.size,f.rot);else drawCoinS(f.x,f.y,G.cw*0.62,0.5,.6,Math.floor(f.rot*1.3+8000))}
+  // bonus labels from tapped icons
+  for(const f of pot.flo){ctx.globalAlpha=Math.max(0,1-f.age/1.2);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 '+(f.big?30:22)+'px Rubik,sans-serif';
+    ctx.lineWidth=5;ctx.strokeStyle='#2a1208';ctx.strokeText(f.t,f.x,f.y);ctx.fillStyle=f.big?'#5fe0b0':'#ffd166';ctx.fillText(f.t,f.x,f.y);ctx.globalAlpha=1}
   // sparkles
   for(const t of pot.tw){const r=(t.big?6:3.5)*Math.sin(Math.PI*t.age/0.6);if(r>0)drawGlint(t.x,t.y,r)}
   // ill wind
@@ -1007,6 +1093,7 @@ function potDraw(){
     ctx.globalAlpha=Math.min(1,pot.wind)*0.35;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+60,y-10,x+140,y);ctx.stroke()}ctx.globalAlpha=1}
   drawFx();ctx.restore();
 }
+$('slotSpin').onclick=slotSpin;$('slotDone').onclick=()=>{$('slotui').classList.remove('show','jackpot');slotState.spins=0};
 $('cashin').onclick=cashIn;$('windbtn').onclick=windAway;
 $('potTune').onclick=()=>$('drawer').classList.add('open');
 $('toPot').onclick=goPot;
@@ -1072,6 +1159,7 @@ async function netRefresh(first) {
   ONLINE.duel = st.duel || null; renderDuel();
   renderTruce();
   $('fireBtn').hidden = !(st.me.can_fire && st.group.started && !st.group.ended);
+  if (st.me.slot_spins > 0 && mode === 'pot' && !$('slotui').classList.contains('show') && !slotState.busy) openSlot(st.me.slot_spins);
   for (const k of Object.keys(bank)) delete bank[k];
   Object.assign(bank, st.me.inventory || {});
   // players: me first, then everyone else in join order
@@ -1510,7 +1598,7 @@ function labInit() {
   const now = labNow();
   LAB.g = { name: 'Test lab', code: 'LAB000', duration: 1440, started_at: null, deadline: null, truce: null, truce_at: null, truce_rate: null, cap: 1000, rate: 0, drain: 15, penalty: 50, stuck_hours: 0, immune_hours: 0, wild_hours: 0, quiet: false };
   const names = ['You', 'Ana', 'Ben', 'Cal', 'Dee'];
-  LAB.players = names.slice(0, 1 + LAB.opts.bots).map((n, i) => ({ id: i ? 'bot' + i : 'me', name: n, photo: null, banked: 0, base: 0, since: now, ready: i > 0, can_fire: false, inventory: {}, immune: 0, streak: 0 }));
+  LAB.players = names.slice(0, 1 + LAB.opts.bots).map((n, i) => ({ id: i ? 'bot' + i : 'me', name: n, photo: null, banked: 0, base: 0, since: now, ready: i > 0, can_fire: false, inventory: {}, immune: 0, streak: 0, slot: 0, iconAt: 0 }));
   LAB.balls = []; LAB.duels = []; labSpeed();
 }
 function labSpeed() { const g = LAB.g, d = g.duration / 60; g.rate = Math.round(g.cap / Math.max(d / 21, 0.5 / 60) * 100) / 100; g.wild_hours = Math.max(1 / 60, d / 672); g.stuck_hours = Math.max(1 / 60, d / 14); g.immune_hours = Math.max(1 / 60, d / 56); g.quiet = d >= 24; }
@@ -1526,7 +1614,7 @@ function labPend(p) {
 function labEvent(kind, actor) { if (LAB.handler) setTimeout(() => LAB.handler({ new: { kind, actor, group_id: 'lab' } }), 60); }
 function labStart() {
   const g = LAB.g, now = labNow(); g.started_at = now; g.deadline = now + g.duration * 60000; g.truce = null; labSpeed();
-  for (const p of LAB.players) Object.assign(p, { base: 0, since: now, banked: 0, ready: true, can_fire: false, inventory: {}, immune: 0, streak: 0 });
+  for (const p of LAB.players) Object.assign(p, { base: 0, since: now, banked: 0, ready: true, can_fire: false, inventory: {}, immune: 0, streak: 0, slot: 0 });
   LAB.balls = []; LAB.duels = []; LAB.lastWild = 0; labEvent('started', null);
 }
 function labReset() {
@@ -1611,7 +1699,7 @@ const LABRPC = {
     const me = labP('me'), g = LAB.g; labDuelExpire();
     if (g.deadline && labNow() > g.deadline + 15 * 60000) labReset();
     return { in_game: true, now: new Date().toISOString(),
-      me: { id: 'me', name: me.name, photo: me.photo, banked: Math.round(me.banked), pending: Math.round(labPend(me) * 100) / 100, inventory: me.inventory, can_fire: me.can_fire, ready: me.ready },
+      me: { id: 'me', name: me.name, photo: me.photo, banked: Math.round(me.banked), pending: Math.round(labPend(me) * 100) / 100, inventory: me.inventory, can_fire: me.can_fire, ready: me.ready, slot_spins: me.slot || 0 },
       group: { id: 'lab', name: g.name, code: g.code, deadline: g.deadline ? new Date(g.deadline).toISOString() : null, started: !!g.started_at, duration: g.duration,
         truce: g.truce, truce_at: g.truce_at ? new Date(g.truce_at).toISOString() : null, truce_rate: g.truce_rate, stuck_hours: g.stuck_hours, quiet: g.quiet,
         ended: labEnded(), rate: g.rate, cap: g.cap, drain: g.drain, penalty: g.penalty, is_admin: true },
@@ -1644,6 +1732,17 @@ const LABRPC = {
     return labDuelState('me');
   },
   duel_tap() { return labDuelTap('me'); },
+  tap_icon({ p_icon, p_pile }) {
+    const p = labP('me'); if (!LAB.g.started_at || labEnded() || labNow() - p.iconAt < 600) return { points: 0, slot_spins: p.slot || 0 };
+    const v = ICONVAL[p_icon] || 0; p.banked += v; p.iconAt = labNow();
+    if (!p.slot && Math.random() < (LAB.opts.slotChance ?? 1 / 14)) p.slot = Math.max(1, Math.min(9, p_pile || 0));
+    return { points: v, slot_spins: p.slot, banked: Math.round(p.banked) };
+  },
+  slot_spin() {
+    const p = labP('me'); if (!(p.slot > 0)) throw new Error('no spins left'); if (labEnded()) { p.slot = 0; throw new Error('the round is over'); }
+    const reels = slotRoll(), pay = slotPay(reels); p.banked += pay; p.slot--;
+    return { reels, payout: pay, spins_left: p.slot, banked: Math.round(p.banked) };
+  },
   results() { if (!labEnded()) throw new Error('the round is not over yet'); return [...LAB.players].sort((a, b) => b.banked - a.banked).map(p => ({ id: p.id, name: p.name, photo: p.photo, score: Math.round(p.banked) })); },
 };
 // the pretend server's timer: stuck orbs, wild orbs, bot players
@@ -1687,7 +1786,7 @@ function labClient() {
 /* ----- lab panel: jump anywhere, step through with Next, change every variable ----- */
 const labMods = new Set();
 function labEnsureStarted() { if (!LAB.g.started_at) labStart(); }
-function labCloseAll() { for (const d of LAB.duels) if (d.status === 'pending' || d.status === 'armed') { d.status = 'void'; d.finished = labNow() - 20000; } for (const id of ['win', 'pegui', 'resultsui', 'lobbyui']) $(id).classList.remove('show'); for (const id of ['drawer', 'labpanel']) $(id).classList.remove('open'); if (ONLINE) { ONLINE.duel = null; } $('duelui').classList.remove('show', 'draw'); }
+function labCloseAll() { $('slotui').classList.remove('show', 'jackpot'); slotState.spins = 0; for (const d of LAB.duels) if (d.status === 'pending' || d.status === 'armed') { d.status = 'void'; d.finished = labNow() - 20000; } for (const id of ['win', 'pegui', 'resultsui', 'lobbyui']) $(id).classList.remove('show'); for (const id of ['drawer', 'labpanel']) $(id).classList.remove('open'); if (ONLINE) { ONLINE.duel = null; } $('duelui').classList.remove('show', 'draw'); }
 async function labGoPot() { labCloseAll(); ONLINE.endShown = false; await netRefresh(); goPot(); }
 function labMyBall(mod, status) {
   const me = labP('me'); LAB.balls.filter(b => b.target === 'me' && (b.status === 'waiting' || b.status === 'playing')).forEach(b => b.status = 'solved');
@@ -1709,6 +1808,7 @@ const LABJUMPS = [
   ['Truce', async () => { labEnsureStarted(); await labGoPot(); const g = LAB.g; g.truce = LAB.opts.truceTarget; g.truce_at = labNow(); g.truce_rate = LAB.opts.truceTarget / LAB.opts.truceSecs; labEvent('truce', null); }],
   ['Quickdraw: bot challenges you', async () => { labEnsureStarted(); await labGoPot(); const me = labP('me'); LAB.duels.push({ id: 'duel' + Math.random().toString(36).slice(2), challenger: 'bot1', target: 'me', prize: Math.max(50, Math.round((labP('bot1').banked + me.banked) / 4)), status: 'pending', created: labNow() }); labEvent('duel', 'bot1'); }],
   ['Quickdraw: you challenge a bot', async () => { labEnsureStarted(); labCloseAll(); const me = labP('me'); me.can_fire = true; me.inventory.quickdraw = 1; await netRefresh(); openPeg('quickdraw'); }],
+  ['Slot machine', async () => { labEnsureStarted(); await labGoPot(); labP('me').slot = Math.max(3, Math.min(9, pot.icons.length || 5)); await netRefresh(); }],
   ['Final countdown', async () => { labEnsureStarted(); LAB.g.deadline = labNow() + 65000; await labGoPot(); }],
   ['Results', async () => { labEnsureStarted(); LAB.players.forEach((p, i) => { if (p.id !== 'me' && !p.banked) p.banked = 300 + Math.round(Math.random() * 1500); }); LAB.g.deadline = labNow() - 1000; labCloseAll(); ONLINE.endShown = false; await netRefresh(); }],
 ];
@@ -1717,6 +1817,7 @@ function labSolve() {
   for (const s of spots) s.done = true; nextIdx = spots.length; winBall();
 }
 function labScene() {
+  if ($('slotui').classList.contains('show')) return slotState.spins > 0 ? 'slot' : 'slotdone';
   if ($('duelui').classList.contains('show')) return 'duel';
   if ($('resultsui').classList.contains('show')) return 'results';
   if ($('lobbyui').classList.contains('show')) return 'lobby';
@@ -1734,6 +1835,8 @@ const LABNEXT = {
   pegdone: ['Back to the pot', () => labGoPot()],
   duel: ['Close the duel', () => { $('duelui').classList.remove('show', 'draw'); ONLINE.duel = null; }],
   results: ['Back to the lobby', () => LABJUMPS[0][1]()],
+  slot: ['Spin', () => slotSpin()],
+  slotdone: ['Collect', () => $('slotDone').onclick()],
 };
 function labUpdateNext() {
   const g = LAB.g, left = g.started_at && g.deadline ? Math.max(0, g.deadline - labNow()) : null;
@@ -1761,6 +1864,7 @@ function buildLabPanel() {
     sl('bf', 'Backfire chance per wrong spot (%)', 0, 100, 5, () => Math.round(S.backfireChance * 100), v => { S.backfireChance = v / 100; }),
     sl('buff', 'Modifier drop chance per tile hit (%)', 0, 100, 5, () => Math.round(S.buffChance * 100), v => { S.buffChance = v / 100; }),
     sl('tile', 'Bonus tile teleport (seconds)', 0, 30, 1, () => S.tileJump, v => { S.tileJump = v; }),
+    sl('slot', 'Slot machine chance per icon tap (%)', 0, 100, 1, () => Math.round((LAB.opts.slotChance ?? 1 / 14) * 100), v => { LAB.opts.slotChance = v / 100; }),
   ];
   const p = $('labpanel');
   p.innerHTML = '<h2>Test lab</h2><p>Nothing here touches the real game. Bots play the other seats. Use Next ▶ at the top to step through, or jump straight to any screen.</p>' +
