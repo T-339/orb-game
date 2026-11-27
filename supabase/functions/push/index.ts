@@ -8,7 +8,7 @@ import webpush from "npm:web-push@3.6.7";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const STALE_MS = 15 * 60 * 1000;
 // Most important first: a player only hears the top item, with a count of the rest.
-const RANK = ["ended", "started", "truce", "truce_broken", "exploded", "caught", "cashed", "truce_over", "joined"];
+const RANK = ["ended", "started", "duel", "truce", "truce_broken", "exploded", "caught", "cashed", "truce_over", "joined"];
 
 function isQuiet(g: { quiet_start: number; quiet_end: number; tz: string }) {
   if (g.quiet_start === g.quiet_end) return false;
@@ -50,11 +50,16 @@ Deno.serve(async (req) => {
     done.push(e.id);
     if (now - new Date(e.created_at).getTime() > STALE_MS && e.kind !== "ended") continue; // too old to matter
     const members = (players ?? []).filter((p) => p.group_id === e.group_id).map((p) => p.id);
-    const to = e.kind === "exploded" ? (e.actor ? [e.actor] : [])
+    const to: string[] = e.kind === "exploded" ? (e.actor ? [e.actor] : [])
       : ["ended", "started"].includes(e.kind) ? members
+      : e.kind === "duel" ? [] // filled in below: only the challenged player
       : ["ended", "started", "truce", "truce_broken", "truce_over"].includes(e.kind) ? members
       : ["cashed", "caught", "joined"].includes(e.kind) ? members.filter((id) => id !== e.actor)
       : [];
+    if (e.kind === "duel") {
+      const { data: d } = await sb.from("duels").select("target").eq("challenger", e.actor).order("created_at", { ascending: false }).limit(1);
+      if (d?.[0]) to.push(d[0].target);
+    }
     for (const pid of to) {
       const box = inbox.get(pid) ?? {};
       (box[e.kind] ??= []).push(e);
@@ -80,7 +85,8 @@ Deno.serve(async (req) => {
         body = (n > 1 ? "People keep cashing in. Your pot blew away." : "Someone cashed in. Your pot blew away.") + more; break;
       case "truce": title = "TRUCE!"; body = "Nobody cash in until your pot reaches the truce number, or pay for it."; break;
       case "truce_broken": title = `${nameOf(last.actor)} broke the truce!`; body = "They cashed in early and got docked." + more; break;
-      case "truce_over": title = "The truce is over"; body = "It's every player for themselves again." + more; break;
+      case "truce_over": title = `${nameOf(last.actor)} won the truce`; body = "They held their nerve and cashed in first." + more; break;
+      case "duel": title = "QUICKDRAW!"; body = `${nameOf(last.actor)} challenges you to a duel. Answer fast or lose the prize.`; break;
       case "joined": title = n > 1 ? `${n} players joined` : `${nameOf(last.actor)} joined the game`; body = "Another player for the orb."; break;
     }
     for (const s of (subs ?? []).filter((s) => s.player === pid)) {

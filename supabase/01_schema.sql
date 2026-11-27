@@ -82,6 +82,24 @@ alter table public.groups alter column lock_at drop not null;
 alter table public.players add column if not exists ready boolean not null default false;
 alter table public.groups add column if not exists truce_target numeric;
 alter table public.groups add column if not exists truce_at timestamptz;
+alter table public.groups add column if not exists truce_rate numeric;
+
+create table if not exists public.duels(
+  id uuid primary key default gen_random_uuid(),
+  group_id uuid not null references public.groups(id) on delete cascade,
+  challenger uuid not null references public.players(id) on delete cascade,
+  target uuid not null references public.players(id) on delete cascade,
+  prize numeric not null,
+  status text not null default 'pending' check (status in ('pending','armed','done','declined','void')),
+  created_at timestamptz not null default now(),
+  draw_at timestamptz,
+  winner uuid,
+  early boolean not null default false,
+  finished_at timestamptz
+);
+alter table public.duels enable row level security;
+-- no secret score freeze any more: scores count right up to the end
+update public.groups set lock_at = deadline where deadline is not null and lock_at <> deadline;
 update public.groups set started_at = created_at,
        duration_minutes = greatest(10, round(extract(epoch from deadline - created_at) / 60))
  where started_at is null and deadline is not null;
@@ -185,7 +203,6 @@ begin
   update public.groups set started_at = now(),
          deadline = now() + make_interval(mins => duration_minutes),
          lock_at = now() + make_interval(mins => duration_minutes)
-                   - make_interval(secs => floor(random() * least(86400, duration_minutes * 60 * 0.15))::int)
    where id = gid and started_at is null
   returning * into g;
   if not found then return; end if;
@@ -273,6 +290,84 @@ begin
 end $$;
 
 -- ---------- state (never reveals other players' scores, nominations or the lock) ----------
+-- ---------- quickdraw duels ----------
+create or replace function public._duel_transfer(d public.duels, w uuid, l uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.players set banked = greatest(0, banked - d.prize) where id = l;
+  update public.players set banked = banked + d.prize where id = w;
+end $$;
+
+-- unanswered challenges count as declined after 45s; duels nobody taps are void 15s after the draw
+create or replace function public._duel_expire(gid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare d public.duels;
+begin
+  for d in select * from public.duels where group_id = gid and status = 'pending' and created_at < now() - interval '45 seconds' for update loop
+    perform public._duel_transfer(d, d.challenger, d.target);
+    update public.duels set status = 'declined', winner = d.challenger, finished_at = now() where id = d.id;
+    insert into public.events(group_id, kind, actor) values (gid, 'duel_done', d.challenger);
+  end loop;
+  update public.duels set status = 'void', finished_at = now()
+   where group_id = gid and status = 'armed' and draw_at < now() - interval '15 seconds';
+end $$;
+
+create or replace function public._my_duel(pid uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare d public.duels; gid uuid;
+begin
+  select group_id into gid from public.players where id = pid;
+  perform public._duel_expire(gid);
+  select * into d from public.duels where (challenger = pid or target = pid)
+     and (status in ('pending','armed') or finished_at > now() - interval '12 seconds')
+   order by created_at desc limit 1;
+  if not found then return null; end if;
+  return json_build_object('id', d.id, 'status', d.status, 'prize', round(d.prize),
+    'role', case when d.challenger = pid then 'challenger' else 'target' end,
+    'opponent', (select name from public.players where id = case when d.challenger = pid then d.target else d.challenger end),
+    'created_at', d.created_at, 'draw_at', d.draw_at, 'winner_is_me', d.winner = pid, 'early', d.early);
+end $$;
+
+create or replace function public.duel_respond(p_accept boolean) returns json
+language plpgsql security definer set search_path = public as $$
+declare me public.players; d public.duels;
+begin
+  me := public._me();
+  perform public._duel_expire(me.group_id);
+  select * into d from public.duels where target = me.id and status = 'pending' order by created_at desc limit 1 for update;
+  if not found then raise exception 'that challenge has gone'; end if;
+  if coalesce(p_accept, false) then
+    update public.duels set status = 'armed', draw_at = now() + make_interval(secs => 3 + random() * 17) where id = d.id;
+    insert into public.events(group_id, kind, actor) values (d.group_id, 'duel_on', me.id);
+  else
+    perform public._duel_transfer(d, d.challenger, d.target);
+    update public.duels set status = 'declined', winner = d.challenger, finished_at = now() where id = d.id;
+    insert into public.events(group_id, kind, actor) values (d.group_id, 'duel_done', d.challenger);
+  end if;
+  return public._my_duel(me.id);
+end $$;
+
+create or replace function public.duel_tap() returns json
+language plpgsql security definer set search_path = public as $$
+declare me public.players; d public.duels; other uuid;
+begin
+  me := public._me();
+  select * into d from public.duels where (challenger = me.id or target = me.id) and status = 'armed'
+   order by created_at desc limit 1 for update;
+  if not found then return public._my_duel(me.id); end if;
+  other := case when d.challenger = me.id then d.target else d.challenger end;
+  if now() < d.draw_at then          -- too early: the other player wins
+    perform public._duel_transfer(d, other, me.id);
+    update public.duels set status = 'done', winner = other, early = true, finished_at = now() where id = d.id;
+    insert into public.events(group_id, kind, actor) values (d.group_id, 'duel_done', other);
+  else                                -- first tap after the draw wins
+    perform public._duel_transfer(d, me.id, other);
+    update public.duels set status = 'done', winner = me.id, finished_at = now() where id = d.id;
+    insert into public.events(group_id, kind, actor) values (d.group_id, 'duel_done', me.id);
+  end if;
+  return public._my_duel(me.id);
+end $$;
+
 create or replace function public.my_state() returns json
 language plpgsql security definer set search_path = public as $$
 declare p public.players; g public.groups;
@@ -288,9 +383,11 @@ begin
       'inventory', p.inventory, 'can_fire', p.can_fire, 'ready', p.ready),
     'group', json_build_object('id', g.id, 'name', g.name, 'code', g.code, 'deadline', g.deadline,
       'started', g.started_at is not null, 'duration', g.duration_minutes, 'truce', g.truce_target,
+      'truce_at', g.truce_at, 'truce_rate', g.truce_rate,
       'stuck_hours', g.stuck_hours, 'quiet', g.quiet_start <> g.quiet_end,
       'ended', coalesce(now() >= g.deadline, false), 'rate', g.pot_rate, 'cap', g.pot_cap,
       'drain', g.drain_per_sec, 'penalty', g.wrong_penalty, 'is_admin', g.created_by = p.id),
+    'duel', public._my_duel(p.id),
     'members', (select json_agg(json_build_object('id', id, 'name', name, 'photo', photo_path, 'ready', ready) order by joined_at)
                 from public.players where group_id = g.id));
 end $$;
@@ -298,7 +395,7 @@ end $$;
 -- ---------- cash in ----------
 create or replace function public.cash_in() returns json
 language plpgsql security definer set search_path = public as $$
-declare p public.players; g public.groups; b public.balls; pend numeric; broke numeric := 0;
+declare p public.players; g public.groups; b public.balls; pend numeric; broke numeric := 0; won numeric := 0; tv numeric;
 begin
   select * into p from public.players where id = auth.uid() for update;
   if not found then raise exception 'not in a game'; end if;
@@ -315,17 +412,21 @@ begin
   end if;
 
   pend := public._pending(p, g);
-  -- truce: cashing in before the agreed number costs you that number
+  -- truce: a shared meter climbs to the target within 20 seconds and keeps rising.
+  -- Cash in before the target: docked the target. After it: win whatever the meter shows.
   if g.truce_target is not null then
-    update public.groups set truce_target = null, truce_at = null where id = g.id;
-    if pend < g.truce_target then
+    tv := least(g.truce_target * 3, coalesce(g.truce_rate, 0) * extract(epoch from now() - g.truce_at));
+    update public.groups set truce_target = null, truce_at = null, truce_rate = null where id = g.id;
+    if tv < g.truce_target then
       update public.players set banked = greatest(0, banked - g.truce_target) where id = p.id;
-      select * into p from public.players where id = p.id;
       insert into public.events(group_id, kind, actor) values (g.id, 'truce_broken', p.id);
       broke := round(g.truce_target);
     else
+      update public.players set banked = banked + round(tv) where id = p.id;
       insert into public.events(group_id, kind, actor) values (g.id, 'truce_over', p.id);
+      won := round(tv);
     end if;
+    select * into p from public.players where id = p.id;
   end if;
   select * into b from public.balls where target = p.id and status = 'waiting' order by created_at limit 1 for update;
   if found then
@@ -333,7 +434,7 @@ begin
     update public.players set pending_base = pend / 2, pending_since = now() where id = p.id;
     insert into public.events(group_id, kind, actor) values (g.id, 'caught', p.id);
     return json_build_object('caught', true, 'resumed', false, 'ball_id', b.id, 'modifier', b.modifier,
-                             'pending', round(pend / 2, 2), 'banked', round(p.banked), 'broke_truce', broke);
+                             'pending', round(pend / 2, 2), 'banked', round(p.banked), 'broke_truce', broke, 'won_truce', won);
   end if;
 
   update public.players set banked = banked + pend, pending_base = 0, pending_since = now() where id = p.id;
@@ -342,7 +443,7 @@ begin
    where o.group_id = g.id and o.id <> p.id
      and not exists(select 1 from public.balls where target = o.id and status = 'playing');
   insert into public.events(group_id, kind, actor) values (g.id, 'cashed', p.id);
-  return json_build_object('caught', false, 'amount', round(pend), 'banked', round(p.banked + pend), 'broke_truce', broke);
+  return json_build_object('caught', false, 'amount', round(pend), 'banked', round(p.banked + pend), 'broke_truce', broke, 'won_truce', won);
 end $$;
 
 -- ---------- finish a ball ----------
@@ -372,7 +473,8 @@ begin
 
   inv := p.inventory;
   for k, v in select key, least(5, greatest(0, value::int)) from jsonb_each_text(coalesce(p_drops, '{}'::jsonb))
-              where key in ('invis','slippery','extra','jumpy','drain') loop
+              where key in ('invis','slippery','extra','jumpy','drain','splatter')
+                 or (key = 'quickdraw' and g.duration_minutes <= 10) loop
     inv := jsonb_set(inv, array[k], to_jsonb(coalesce((inv ->> k)::int, 0) + v));
   end loop;
 
@@ -424,7 +526,14 @@ begin
        order by random() limit 1;
       if alt is not null then select * into t from public.players where id = alt; redirected := true; end if;
     end if;
-    perform public._target_ball(g, t.id, p.id, p_mod);
+    if p_mod = 'quickdraw' and t.id <> p.id then
+      insert into public.duels(group_id, challenger, target, prize)
+      values (g.id, p.id, t.id, greatest(50, round(((select banked from public.players where id = p.id) + t.banked) / 4)));
+      insert into public.events(group_id, kind, actor) values (g.id, 'duel', p.id);
+      out := out || json_build_object('target', t.id, 'target_name', t.name, 'redirected', redirected, 'asked', tid, 'duel', true);
+      exit;
+    end if;
+    perform public._target_ball(g, t.id, p.id, case when p_mod = 'quickdraw' then null else p_mod end);
     out := out || json_build_object('target', t.id, 'target_name', t.name, 'redirected', redirected, 'asked', tid);
   end loop;
   return array_to_json(out);
@@ -470,9 +579,10 @@ declare g public.groups; b public.balls; alt uuid; last_ball timestamptz;
 begin
   for g in select * from public.groups where started_at is not null loop
     perform public._snapshot(g.id);
+    perform public._duel_expire(g.id);
 
     if now() >= g.deadline then
-      update public.groups set truce_target = null where id = g.id and truce_target is not null;
+      update public.groups set truce_target = null, truce_rate = null where id = g.id and truce_target is not null;
       if not g.ended_notified then
         update public.groups set ended_notified = true where id = g.id;
         insert into public.events(group_id, kind) values (g.id, 'ended');
@@ -497,10 +607,12 @@ begin
        and now() > g.started_at + interval '1 minute'
        and now() < g.deadline - make_interval(secs => (g.duration_minutes * 60 * 0.15)::int)
        and random() < least(0.3, 3.0 / g.duration_minutes) then
-      update public.groups set truce_at = now(), truce_target = round(least(g.pot_cap * 0.95,
-               (select coalesce(max(public._pending(pl, g)), 0) from public.players pl where pl.group_id = g.id)
-               + g.pot_cap * (0.25 + random() * 0.35)) / 10) * 10
+      update public.groups set truce_at = now(),
+             truce_target = round((150 + random() * 650) / 10) * 10,
+             truce_rate = null
        where id = g.id;
+      -- the meter reaches the target somewhere between 6 and 20 seconds
+      update public.groups set truce_rate = truce_target / (6 + random() * 14) where id = g.id;
       insert into public.events(group_id, kind) values (g.id, 'truce');
     end if;
 
@@ -525,7 +637,8 @@ create or replace function public._reset_group(gid uuid) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   delete from public.balls where group_id = gid;
-  update public.groups set started_at = null, deadline = null, lock_at = null, truce_target = null, truce_at = null,
+  delete from public.duels where group_id = gid;
+  update public.groups set started_at = null, deadline = null, lock_at = null, truce_target = null, truce_at = null, truce_rate = null,
          snapshot_done = false, ended_notified = false where id = gid;
   perform public._apply_speed(gid);
   update public.players set banked = 0, final_banked = null, pending_base = 0, pending_since = now(),
@@ -554,7 +667,7 @@ update public.groups set wild_hours = 0.25 where wild_hours = 6;
 revoke all on all tables in schema public from anon, authenticated;
 grant select on public.events to authenticated;
 revoke execute on all functions in schema public from public, anon;
-grant execute on function public.create_group(text, text, int), public.set_ready(boolean), public.start_now(), public.set_duration(int), public.reset_to_lobby(), public.join_group(text, text), public.leave_group(),
+grant execute on function public.create_group(text, text, int), public.set_ready(boolean), public.start_now(), public.set_duration(int), public.reset_to_lobby(), public.duel_respond(boolean), public.duel_tap(), public.join_group(text, text), public.leave_group(),
   public.set_profile(text, text), public.save_push(text, text, text), public.my_state(), public.cash_in(),
   public.finish_ball(uuid, numeric, int, numeric, jsonb), public.fire(uuid[], text, numeric), public.results(),
   public.admin_settings(jsonb), public._my_group() to authenticated;
