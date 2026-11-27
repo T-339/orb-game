@@ -700,7 +700,7 @@ function makePins(nl){
   return pins;
 }
 function openPeg(mod){
-  mode='peg';$('win').classList.remove('show');document.querySelector('.hud').style.display='none';$('help').style.opacity=0;
+  mode='peg';$('win').classList.remove('show');$('potui').classList.remove('show');document.querySelector('.hud').style.display='none';$('help').style.opacity=0;
   const n=Math.max(2,Math.min(5,S.players|0)),slots=[];for(let i=1;i<n;i++)slots.push(i);
   if(armed)slots.push(0);shuffle(slots);
   peg={mod,slots,balls:[],dropped:false,hold:null,chute:-1,result:null,resT:0,pins:makePins(slots.length),lastPing:0,pts:0,floats:[]};
@@ -1052,17 +1052,22 @@ function drawGlint(x,y,r){
   ctx.fillStyle='#fffbe8';ctx.beginPath();ctx.moveTo(x,y-r*2);ctx.lineTo(x+r*.4,y);ctx.lineTo(x,y+r*2);ctx.lineTo(x-r*.4,y);ctx.fill();
   ctx.beginPath();ctx.moveTo(x-r*2,y);ctx.lineTo(x,y+r*.4);ctx.lineTo(x+r*2,y);ctx.lineTo(x,y-r*.4);ctx.fill();
 }
+const bankImg={key:''};
 function potDraw(){
   const G=potGeo(),now=performance.now()/1000;
   const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0b2229');bg.addColorStop(.6,'#14313a');bg.addColorStop(1,'#1d1408');
   ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
   ctx.save();if(shake>0){const m=shake*26;ctx.translate((Math.random()-.5)*m,(Math.random()-.5)*m)}
   // banked total, big and translucent behind everything
-  {const bv=Math.round(pot.bankShown||pot.bank||0).toLocaleString(),by=G.top+(G.ground-G.top)*0.2;
-   ctx.textAlign='center';ctx.textBaseline='middle';let fs=Math.min(W*0.26,150);ctx.font='800 '+fs+'px Rubik,sans-serif';
-   while(ctx.measureText(bv).width>W*0.92&&fs>30){fs-=6;ctx.font='800 '+fs+'px Rubik,sans-serif'}
-   ctx.shadowColor='#39ff8c';ctx.fillStyle='#39ff8c';ctx.globalAlpha=0.22;ctx.shadowBlur=40;ctx.fillText(bv,W/2,by);ctx.globalAlpha=0.38;ctx.shadowBlur=14;ctx.fillText(bv,W/2,by);
-   ctx.shadowBlur=0;ctx.globalAlpha=0.5;ctx.font='700 16px Rubik,sans-serif';ctx.fillText('B A N K E D',W/2,by-fs*0.62);ctx.globalAlpha=1}
+  {const bv=Math.round(pot.bank||0).toLocaleString(),by=G.top+(G.ground-G.top)*0.2,key=bv+'|'+W;
+   if(bankImg.key!==key){const c=bankImg.c||(bankImg.c=document.createElement('canvas')),x=c.getContext('2d');
+     let fs=Math.min(W*0.26,150);x.font='800 '+fs+'px Rubik,sans-serif';while(x.measureText(bv).width>W*0.92&&fs>30){fs-=6;x.font='800 '+fs+'px Rubik,sans-serif'}
+     const cw=Math.ceil(W),chh=Math.ceil(fs*1.9);c.width=cw*DPR;c.height=chh*DPR;x.setTransform(DPR,0,0,DPR,0,0);x.clearRect(0,0,cw,chh);
+     x.textAlign='center';x.textBaseline='middle';x.fillStyle='#39ff8c';x.shadowColor='#39ff8c';
+     x.font='800 '+fs+'px Rubik,sans-serif';x.globalAlpha=0.22;x.shadowBlur=40;x.fillText(bv,cw/2,chh*0.6);x.globalAlpha=0.38;x.shadowBlur=14;x.fillText(bv,cw/2,chh*0.6);
+     x.shadowBlur=0;x.globalAlpha=0.5;x.font='700 16px Rubik,sans-serif';x.fillText('B A N K E D',cw/2,chh*0.6-fs*0.62);
+     bankImg.key=key;bankImg.w=cw;bankImg.h=chh}
+   ctx.drawImage(bankImg.c,0,by-bankImg.h*0.6,bankImg.w,bankImg.h)}
   // warm glow behind the pile
   let mh=0;for(let i=0;i<G.n;i++)mh=Math.max(mh,pot.h[i]|0);const pileH=mh*G.ch;
   const gl=ctx.createRadialGradient(W/2,G.ground,10,W/2,G.ground,Math.max(90,pileH*1.7+70));gl.addColorStop(0,'#ffd16666');gl.addColorStop(1,'#ffd16600');
@@ -1333,6 +1338,7 @@ async function fireOnline(who) {
     const isDuel = res.some(x => x.duel);
     $('pegui').innerHTML = '<p>' + lines.join('<br>') + (isDuel ? '…' : (peg.mod ? ', carrying ' + esc(MODS[peg.mod].n) : '') + '. They won\'t know until they cash in.') + '</p>' +
       '<div class="btns"><button id="pgPot2">Back to your pot</button></div>';
+    setTimeout(() => { if (mode === 'peg') goPot(); }, isDuel ? 1500 : 3000);
   } catch (e) {
     $('pegui').innerHTML = '<p>' + esc(e.message) + '</p><div class="btns"><button id="pgPot2">Back to your pot</button></div>';
   }
