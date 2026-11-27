@@ -375,6 +375,12 @@ begin
   select * into p from public.players where id = auth.uid();
   if not found then return json_build_object('in_game', false); end if;
   select * into g from public.groups where id = p.group_id;
+  -- a finished round goes back to the lobby by itself after 15 minutes
+  if g.deadline is not null and now() > g.deadline + interval '15 minutes' then
+    perform public._reset_group(g.id);
+    select * into g from public.groups where id = p.group_id;
+    select * into p from public.players where id = p.id;
+  end if;
   return json_build_object(
     'in_game', true,
     'now', now(),
@@ -653,7 +659,9 @@ declare p public.players; g public.groups;
 begin
   p := public._me();
   select * into g from public.groups where id = p.group_id;
-  if g.created_by <> p.id then raise exception 'only the game creator can restart the game'; end if;
+  if g.created_by <> p.id and not coalesce(now() >= g.deadline, false) then
+    raise exception 'only the game creator can restart a game that is still running';
+  end if;
   perform public._reset_group(g.id);
 end $$;
 

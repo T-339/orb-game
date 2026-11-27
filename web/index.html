@@ -177,7 +177,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 </div></div>
 <div class="resultsui" id="resultsui"><div class="card">
   <h1 id="resultsWinner">Round over</h1><ol id="resultsList"></ol>
-  <div class="btns"><button id="resultsAgain" hidden>Play again</button><button id="resultsClose" class="primary">Close</button></div>
+  <div class="btns"><button id="resultsAgain" hidden>Back to the lobby</button><button id="resultsClose" class="primary">Close</button></div>
 </div></div>
 <input type="file" id="jphoto2" accept="image/*" capture="user" hidden>
 <div class="win" id="win"><div class="card">
@@ -1392,7 +1392,7 @@ async function showResults(raise) {
     $('resultsList').innerHTML = rows.map((r, i) => '<li><b>' + (i + 1) + '.</b> ' + esc(r.name) + (r.id === ONLINE.me.id ? ' (you)' : '') +
       '<span>' + Number(r.score).toLocaleString() + '</span></li>').join('');
     $('resultsWinner').textContent = rows[0] ? rows[0].name + ' wins!' : 'Round over';
-    $('resultsAgain').hidden = !ONLINE.group.is_admin;
+    $('resultsAgain').hidden = false;
     $('resultsui').classList.add('show');
   } catch (e) { if (raise) throw e; }
 }
