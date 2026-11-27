@@ -140,7 +140,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 
 <div class="pegui" id="pegui"></div>
 <div class="potui" id="potui">
-  <div><div class="potlab">Your pot</div><div class="potnum" id="potnum">0</div><div class="potbank" id="potbank">Banked 0</div><div class="potgroup" id="potgroup"></div><div class="trucebar" id="trucebar" hidden></div><div class="potcap" id="potcap"></div></div>
+  <div><div class="potlab">Your pot</div><div class="potnum" id="potnum">0</div><div class="potbank" id="potbank" hidden></div><div class="potgroup" id="potgroup"></div><div class="trucebar" id="trucebar" hidden></div><div class="potcap" id="potcap"></div></div>
   <div class="potbot" style="width:100%"><button class="cash" id="cashin">Cash in</button>
     <button id="fireBtn" hidden style="margin:0 auto 10px;display:block;background:#ffd166;color:#2a1208;border:0">Your orb is loaded: fire it</button>
     <div class="btns"><button id="windbtn" class="proto">Simulate someone cashing in</button><button id="inviteBtn" hidden>Invite</button><button id="installBtn" hidden>Install app</button><button id="notifBtn" hidden>Turn on notifications</button><button id="potTune">Settings</button></div></div>
@@ -795,12 +795,18 @@ $('removeTile').onclick=()=>{tile=null;saveTile();flash('Tile removed')};
 
 /* ---------- pot screen ---------- */
 let potRun=null;
-const pot={news:[],pend:0,bank:0,coins:[],fall:[],flying:[],h:[],count:0,wind:0,busy:false,tw:[],saveT:0};
+const pot={news:[],icons:[],drops:[],dribT:0,iconT:2,pend:0,bank:0,coins:[],fall:[],flying:[],h:[],count:0,wind:0,busy:false,tw:[],saveT:0};
 try{const sv=JSON.parse(localStorage.getItem('orbPot')||'null');
   if(sv){pot.bank=sv.bank||0;pot.pend=Math.min(S.potCap,(sv.pend||0)+S.potRate*Math.max(0,(Date.now()-(sv.t||Date.now()))/1000))}}catch(e){}
 function savePot(){try{localStorage.setItem('orbPot',JSON.stringify({bank:pot.bank,pend:pot.pend,t:Date.now()}))}catch(e){}}
 const SLOPE=3;
-function potGeo(){const cw=16,ch=6,n=Math.max(8,Math.ceil(W/cw)),area=n*n*(SLOPE+1)/4;return{cw,ch,n,ground:H-190,cv:S.potCap/(area*1.15)}}
+const SPR={};
+const ICONS=['seven','bell','lemon','cherry','bar','diamond','clover','barblue','melon','grapes','crown','horseshoe','star','orange','heart','coin'];
+const FX=['glint','starburst','ring','glitter','pinkring','shower','burst','flare'];
+for(const n of [...[0,1,2,3,4,5,6,7].map(i=>'coin'+i),...ICONS.map(i=>'icon_'+i),...FX.map(i=>'fx_'+i)]){
+  const im=new Image();im.onload=()=>{SPR[n]=im};im.onerror=()=>{};im.src='sprites/'+n+'.png';
+}
+function potGeo(){const cw=16,ch=6,n=Math.max(8,Math.ceil(W/cw)),area=n*n*(SLOPE+1)/4,ground=H-250;return{cw,ch,n,ground,shelf:ground+10,lip:ground+46,top:Math.max(190,H*0.24),cv:S.potCap/(area*1.15)}}
 function gauss(){return(Math.random()+Math.random()+Math.random()-1.5)/1.5}
 function potLive(){
   const used=E('drain')*(1+pot.bank/(S.potCap*10))*(performance.now()-t0)/1000+penalty,fromPend=Math.min(potRun.pend,used);
@@ -827,7 +833,7 @@ function settle(c,G){
       pot.flying.push({x:dir<0?G.cw/2:W-G.cw/2,y:G.ground-hc*G.ch,vx:dir*(120+Math.random()*160),vy:-80-Math.random()*120,g:1200,rot:0,vr:(Math.random()-.5)*14,age:0});return}
     c=go;
   }
-  pot.coins.push({c,l:h[c]|0,j:(Math.random()-.5)*4,s:Math.random()});h[c]=(h[c]|0)+1;
+  pot.coins.push({c,l:h[c]|0,j:(Math.random()-.5)*9,k:(Math.random()-.5)*4,s:Math.random()});h[c]=(h[c]|0)+1;
 }
 function potClear(kind){
   const G=potGeo(),pos=c=>[(c.c+.5)*G.cw+c.j,G.ground-c.l*G.ch];
@@ -838,11 +844,13 @@ function potClear(kind){
     pot.h=[];for(const c of pot.coins)pot.h[c.c]=Math.max(pot.h[c.c]|0,c.l+1);
   }else{pot.coins=[];pot.h=[]}
   pot.fall=[];pot.count=pot.coins.length;
+  const icons=pot.icons;pot.icons=[];
   if(kind==='none')return;
-  for(const[x,y]of take){
-    const f={x,y,rot:Math.random()*6,vr:(Math.random()-.5)*20,age:0};
+  for(const ic of icons)take.push([ic.x,ic.y,ic]);
+  for(const[x,y,ic]of take){
+    const f={x,y,rot:Math.random()*6,vr:(Math.random()-.5)*20,age:0,icon:ic?ic.n:null,size:ic?ic.size:0};
     if(kind==='wind')Object.assign(f,{vx:350+Math.random()*700+(x/W)*200,vy:-120-Math.random()*380,g:420});
-    else if(kind==='bank')Object.assign(f,{vx:(W/2-x)*1.4+(Math.random()-.5)*80,vy:-700-Math.random()*900,g:-300});
+    else if(kind==='bank')Object.assign(f,{x,y,vx:(Math.random()-.5)*120,vy:80+Math.random()*260,g:1500,delay:Math.random()*0.6,spill:true});
     else Object.assign(f,{vx:(Math.random()-.5)*800,vy:-250-Math.random()*450,g:1300});
     pot.flying.push(f);
   }
@@ -888,18 +896,34 @@ function potStep(dt){
   const frozen=ONLINE&&(ONLINE.inLobby||(ONLINE.group&&ONLINE.group.ended));
   if(!pot.busy&&!frozen)pot.pend=Math.min(S.potCap,pot.pend+S.potRate*dt);
   const target=Math.floor(pot.pend/G.cv);
-  for(let k=0;k<5&&pot.count<target;k++){pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:Math.max(250,G.ground*0.35)-Math.random()*20,vy:60+Math.random()*80,r:Math.random()*6});pot.count++}
-  if(pot.pend>=S.potCap&&!pot.busy&&!frozen&&Math.random()<dt*7)pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:Math.max(250,G.ground*0.35),vy:80,r:0});
+  for(let k=0;k<5&&pot.count<target;k++){pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:G.top-Math.random()*20,vy:60+Math.random()*80,r:Math.random()*6});pot.count++}
+  if(pot.pend>=S.potCap&&!pot.busy&&!frozen&&Math.random()<dt*7)pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:G.top,vy:80,r:0});
+  // random icons tumble in from the sides and land on the pile
+  pot.iconT-=dt;
+  if(pot.iconT<=0&&!pot.busy&&!frozen&&pot.coins.length>8){
+    pot.iconT=2.5+Math.random()*3.5;
+    const side=Math.random()<.5?0.2:0.8,n=ICONS[Math.floor(Math.random()*ICONS.length)];
+    pot.drops.push({n,x:W*side+(Math.random()-.5)*W*0.15,y:G.top-30,vx:(W/2-W*side)*0.25,vy:20,rot:(Math.random()-.5)*2,vr:(Math.random()-.5)*6,size:36+Math.random()*10});
+  }
+  for(const d of pot.drops){d.vy+=900*dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.rot+=d.vr*dt}
+  pot.drops=pot.drops.filter(d=>{const col=Math.max(0,Math.min(G.n-1,Math.floor(d.x/G.cw))),surf=G.ground-(pot.h[col]|0)*G.ch-d.size*0.3;
+    if(d.y<surf)return true;
+    d.y=surf;d.rot=(Math.random()-.5)*0.6;pot.icons.push(d);if(pot.icons.length>9)pot.icons.shift();
+    pot.tw.push({x:d.x,y:d.y-d.size*0.4,age:0,big:true});return false});
+  // banked coins dribble off the front lip now and then
+  pot.dribT-=dt;
+  if(pot.bank>0&&pot.dribT<=0){pot.dribT=0.4+Math.random()*1.6;
+    pot.flying.push({x:W*(0.15+Math.random()*0.7),y:G.lip-4,vx:(Math.random()-.5)*60,vy:40+Math.random()*60,g:1500,rot:Math.random()*6,vr:(Math.random()-.5)*14,age:0,spill:true})}
   for(const c of pot.fall){c.vy+=1400*dt;c.y+=c.vy*dt;c.r+=dt*9}
   pot.fall=pot.fall.filter(c=>{const col=Math.max(0,Math.min(G.n-1,Math.floor(c.x/G.cw)));if(c.y<G.ground-(pot.h[col]|0)*G.ch)return true;settle(col,G);return false});
-  for(const f of pot.flying){f.vy+=f.g*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.rot+=f.vr*dt;f.age+=dt}
-  pot.flying=pot.flying.filter(f=>f.age<4&&f.y<H+60&&f.y>-120&&f.x>-80&&f.x<W+80);
+  for(const f of pot.flying){f.age+=dt;if(f.delay&&f.age<f.delay)continue;f.vy+=f.g*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.rot+=f.vr*dt}
+  pot.flying=pot.flying.filter(f=>f.age<5&&f.y<H+60&&f.y>-120&&f.x>-80&&f.x<W+80);
   pot.wind=Math.max(0,pot.wind-dt);
   for(const n of pot.news)n.age+=dt;pot.news=pot.news.filter(n=>n.age<5);
   if(pot.coins.length&&Math.random()<dt*6){const c=pot.coins[Math.floor(Math.random()*pot.coins.length)];pot.tw.push({x:(c.c+.5)*G.cw+c.j,y:G.ground-c.l*G.ch-3,age:0})}
   for(const t of pot.tw)t.age+=dt;pot.tw=pot.tw.filter(t=>t.age<0.6);
   $('potnum').textContent=ONLINE?pot.pend.toLocaleString(undefined,{minimumFractionDigits:1,maximumFractionDigits:1}):Math.floor(pot.pend).toLocaleString();
-  $('potbank').textContent='Banked '+Math.round(pot.bank).toLocaleString();
+  pot.bankShown+=(pot.bank-(pot.bankShown||0))*Math.min(1,dt*4)||0;if(!isFinite(pot.bankShown))pot.bankShown=pot.bank;
   $('potcap').textContent=pot.pend>=S.potCap?'Your pot is full':'';
   if(ONLINE&&ONLINE.group&&ONLINE.group.truce)renderTruce();
   if(now-pot.saveT>2){pot.saveT=now;savePot()}
@@ -910,30 +934,62 @@ function drawCoin(x,y,w,hh,s,flip){
   ctx.fillStyle=s>.75?'#ffe7a0':s>.35?'#f5c542':'#e9b23a';ctx.beginPath();ctx.ellipse(x,y,ww,hh,0,0,7);ctx.fill();
   ctx.strokeStyle='#b8862b';ctx.lineWidth=1;ctx.stroke();
 }
+function drawCoinS(x,y,w,tilt,s,fr){
+  // fr = spin frame for falling coins; pile coins use the face-on frame squashed by tilt
+  const im=SPR['coin'+(fr==null?0:fr%8)];
+  if(im){if(fr!=null)ctx.drawImage(im,x-w*1.25,y-w*1.25,w*2.5,w*2.5);else{const h=w*2.5*tilt;ctx.drawImage(im,x-w*1.25,y-h/2,w*2.5,h)}return}
+  drawCoin(x,y,w,w*tilt,s,fr==null?1:Math.cos(fr/8*Math.PI*2));
+}
+function drawIcon(n,x,y,size,rot){
+  const im=SPR['icon_'+n];ctx.save();ctx.translate(x,y);ctx.rotate(rot||0);
+  if(im){ctx.drawImage(im,-size/2,-size/2,size,size)}
+  else{ctx.fillStyle='#ffd166';ctx.beginPath();ctx.arc(0,0,size*0.35,0,7);ctx.fill();ctx.fillStyle='#2a1208';ctx.font='800 '+Math.round(size*0.4)+'px Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('7',0,1)}
+  ctx.restore();
+}
+function drawGlint(x,y,r){
+  const im=SPR.fx_glint;
+  if(im){ctx.save();ctx.globalCompositeOperation='lighter';ctx.drawImage(im,x-r*2,y-r*2,r*4,r*4);ctx.restore();return}
+  ctx.fillStyle='#fffbe8';ctx.beginPath();ctx.moveTo(x,y-r*2);ctx.lineTo(x+r*.4,y);ctx.lineTo(x,y+r*2);ctx.lineTo(x-r*.4,y);ctx.fill();
+  ctx.beginPath();ctx.moveTo(x-r*2,y);ctx.lineTo(x,y+r*.4);ctx.lineTo(x+r*2,y);ctx.lineTo(x,y-r*.4);ctx.fill();
+}
 function potDraw(){
   const G=potGeo(),now=performance.now()/1000;
-  const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0b2229');bg.addColorStop(.7,'#14313a');bg.addColorStop(1,'#3a2a12');
+  const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0b2229');bg.addColorStop(.6,'#14313a');bg.addColorStop(1,'#1d1408');
   ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
   ctx.save();if(shake>0){const m=shake*26;ctx.translate((Math.random()-.5)*m,(Math.random()-.5)*m)}
-  // glow behind the pile
+  // warm glow behind the pile
   let mh=0;for(let i=0;i<G.n;i++)mh=Math.max(mh,pot.h[i]|0);const pileH=mh*G.ch;
-  const gl=ctx.createRadialGradient(W/2,G.ground,10,W/2,G.ground,Math.max(80,pileH*1.6+60));gl.addColorStop(0,'#ffd16655');gl.addColorStop(1,'#ffd16600');
+  const gl=ctx.createRadialGradient(W/2,G.ground,10,W/2,G.ground,Math.max(90,pileH*1.7+70));gl.addColorStop(0,'#ffd16666');gl.addColorStop(1,'#ffd16600');
   ctx.fillStyle=gl;ctx.fillRect(0,0,W,H);
-  // spout
-  const sy=Math.max(250,G.ground*0.35);ctx.fillStyle='#b8862b';ctx.fillRect(W/2-14,sy-40,28,30);ctx.fillStyle='#f5c542';ctx.fillRect(W/2-18,sy-14,36,8);
-  if(!pot.busy&&pot.pend<S.potCap){ctx.fillStyle='#ffd166';for(let i=0;i<3;i++){const yy=sy+((now*160+i*40)%120);ctx.globalAlpha=1-((now*160+i*40)%120)/120;ctx.beginPath();ctx.ellipse(W/2,yy,2.5,4,0,0,7);ctx.fill()}ctx.globalAlpha=1}
+  // a faint guide line from the score down to the pile
+  if(!pot.busy&&pot.pend<S.potCap){ctx.strokeStyle='#ffd16633';ctx.setLineDash([3,9]);ctx.lineDashOffset=-now*40;ctx.beginPath();ctx.moveTo(W/2,G.top-30);ctx.lineTo(W/2,G.ground-pileH-10);ctx.stroke();ctx.setLineDash([])}
   // notices, faint in the background behind the coins
   pot.news.forEach((n,i)=>{const a=Math.min(1,n.age*3,(5-n.age)/1.2)*0.6,y=Math.max(230,G.ground*0.42)+i*64-(pot.news.length-1)*32;
     ctx.globalAlpha=Math.max(0,a);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#eaf6f4';
     ctx.font='800 26px Rubik,sans-serif';ctx.fillText(n.t,W/2,y);ctx.font='500 15px Rubik,sans-serif';ctx.fillStyle='#cfe8ea';ctx.fillText(n.b,W/2,y+24);ctx.globalAlpha=1});
-  // floor
-  ctx.fillStyle='#2a1d0c';ctx.fillRect(0,G.ground+G.ch,W,H-G.ground);
-  // pile
-  for(const c of pot.coins)drawCoin((c.c+.5)*G.cw+c.j,G.ground-c.l*G.ch,G.cw*0.62,G.ch*0.85,c.s,1);
-  for(const c of pot.fall)drawCoin(c.x,c.y,G.cw*0.62,G.ch*0.85,.8,Math.cos(c.r));
-  for(const f of pot.flying)drawCoin(f.x,f.y,G.cw*0.62,G.ch*0.85,.6,Math.cos(f.rot));
-  // twinkles
-  ctx.fillStyle='#fffbe8';for(const t of pot.tw){const r=4*Math.sin(Math.PI*t.age/0.6);ctx.beginPath();ctx.moveTo(t.x,t.y-r*2);ctx.lineTo(t.x+r*.4,t.y);ctx.lineTo(t.x,t.y+r*2);ctx.lineTo(t.x-r*.4,t.y);ctx.fill();ctx.beginPath();ctx.moveTo(t.x-r*2,t.y);ctx.lineTo(t.x,t.y+r*.4);ctx.lineTo(t.x+r*2,t.y);ctx.lineTo(t.x,t.y-r*.4);ctx.fill()}
+  // the coin-pusher shelf: back wall with a sliding pusher, the deck, and the front lip
+  const push=Math.sin(now*1.4)*6;
+  const bw=ctx.createLinearGradient(0,G.ground-40,0,G.shelf);bw.addColorStop(0,'#3b2a10');bw.addColorStop(1,'#6b4a18');
+  ctx.fillStyle=bw;ctx.fillRect(0,G.ground-34+push,W,30);
+  ctx.fillStyle='#d8a940';ctx.fillRect(0,G.ground-36+push,W,3);
+  const deck=ctx.createLinearGradient(0,G.shelf,0,G.lip);deck.addColorStop(0,'#5a3f14');deck.addColorStop(1,'#2a1d0c');
+  ctx.fillStyle=deck;ctx.fillRect(0,G.ground+G.ch-2,W,G.lip-G.ground);
+  // pile (back to front), icons resting on it, falling stream
+  for(const c of pot.coins)drawCoinS((c.c+.5)*G.cw+c.j,G.ground-c.l*G.ch+(c.k||0),G.cw*0.62,0.36+c.s*0.3,c.s,null);
+  for(const ic of pot.icons)drawIcon(ic.n,ic.x,ic.y,ic.size,ic.rot);
+  for(const d of pot.drops)drawIcon(d.n,d.x,d.y,d.size,d.rot);
+  for(const c of pot.fall)drawCoinS(c.x,c.y,G.cw*0.62,0.5,.8,Math.floor(c.r*1.3));
+  // front lip with the banked score on it, like an arcade LED panel
+  const lip=ctx.createLinearGradient(0,G.lip,0,G.lip+46);lip.addColorStop(0,'#e8c060');lip.addColorStop(0.15,'#8a6420');lip.addColorStop(1,'#2a1d0c');
+  ctx.fillStyle=lip;ctx.fillRect(0,G.lip,W,46);
+  ctx.fillStyle='#120c04';ctx.fillRect(W/2-110,G.lip+8,220,30);ctx.strokeStyle='#d8a940';ctx.lineWidth=1.5;ctx.strokeRect(W/2-110,G.lip+8,220,30);
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 17px Rubik,sans-serif';ctx.fillStyle='#ffd166';ctx.shadowColor='#ffb020';ctx.shadowBlur=8;
+  ctx.fillText('BANKED  '+Math.round(pot.bankShown||pot.bank||0).toLocaleString(),W/2,G.lip+24);ctx.shadowBlur=0;
+  // coins in flight: spilling off the lip, blown away, or scattered
+  for(const f of pot.flying){if(f.delay&&f.age<f.delay)continue;
+    if(f.icon)drawIcon(f.icon,f.x,f.y,f.size,f.rot);else drawCoinS(f.x,f.y,G.cw*0.62,0.5,.6,Math.floor(f.rot*1.3+8000))}
+  // sparkles
+  for(const t of pot.tw){const r=(t.big?6:3.5)*Math.sin(Math.PI*t.age/0.6);if(r>0)drawGlint(t.x,t.y,r)}
   // ill wind
   if(pot.wind>0){ctx.strokeStyle='#cfe8ea';ctx.lineCap='round';for(let i=0;i<14;i++){const y=(i*97+now*30)%(H*0.8)+H*0.1,x=((now*900+i*173)%(W+300))-150;
     ctx.globalAlpha=Math.min(1,pot.wind)*0.35;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+60,y-10,x+140,y);ctx.stroke()}ctx.globalAlpha=1}
