@@ -591,6 +591,14 @@ begin
 end $$;
 
 -- ---------- timers: run every minute ----------
+-- quiet hours in the group's time zone (only set for games of a day or longer)
+create or replace function public._quiet(g public.groups) returns boolean language sql stable as $$
+  select case when g.quiet_start = g.quiet_end then false
+              when g.quiet_start > g.quiet_end then h >= g.quiet_start or h < g.quiet_end
+              else h >= g.quiet_start and h < g.quiet_end end
+    from (select extract(hour from now() at time zone coalesce(g.tz, 'Europe/London'))::int as h) x
+$$;
+
 create or replace function public.tick() returns void
 language plpgsql security definer set search_path = public as $$
 declare g public.groups; b public.balls; alt uuid; last_ball timestamptz;
@@ -620,13 +628,16 @@ begin
       if alt is not null then perform public._target_ball(g, alt, null, b.modifier); end if;
     end loop;
 
-    -- truces: about three per game, never in the last 15%; the target sits above everyone's pot
+    -- truces: about three per game, never in the last 15% and never in quiet hours (games of a day or more).
+    -- The target sits above everyone's pot: 20 to 60% over the biggest pot, at least 150, at most 1.5x the cap
     if g.truce_target is null and (select count(*) from public.players where group_id = g.id) >= 2
        and now() > g.started_at + interval '1 minute'
        and now() < g.deadline - make_interval(secs => (g.duration_minutes * 60 * 0.15)::int)
+       and not public._quiet(g)
        and random() < least(0.3, 3.0 / g.duration_minutes) then
       update public.groups set truce_at = now(),
-             truce_target = round((150 + random() * 650) / 10) * 10,
+             truce_target = round(least(g.pot_cap * 1.5, greatest(150,
+               (select coalesce(max(public._pending(p, g)), 0) from public.players p where p.group_id = g.id) * (1.2 + random() * 0.4))) / 10) * 10,
              truce_rate = null
        where id = g.id;
       -- the meter reaches the target somewhere between 6 and 20 seconds
