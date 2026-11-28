@@ -89,6 +89,12 @@ alter table public.players add column if not exists icon_run text;
 alter table public.players add column if not exists icon_run_n int not null default 0;
 -- shields from the slot machine: each one saves your pot once when someone else cashes in
 alter table public.players add column if not exists shields int not null default 0;
+-- heat: every cash-in adds 1, and it cools off over time. 1.5+ puts you in the hot seat, 2.5+ tilts your machine
+alter table public.players add column if not exists heat numeric not null default 0;
+alter table public.players add column if not exists heat_at timestamptz;
+-- the house tray: spillage from tilted machines, scooped by the next patient player to cash in
+alter table public.groups add column if not exists house_tray numeric not null default 0;
+alter table public.events add column if not exists amount numeric;
 
 create table if not exists public.duels(
   id uuid primary key default gen_random_uuid(),
@@ -213,7 +219,8 @@ begin
   returning * into g;
   if not found then return; end if;
   perform public._apply_speed(gid);
-  update public.players set pending_base = 0, pending_since = now(), banked = 0, ready = true, shields = 0 where group_id = gid;
+  update public.players set pending_base = 0, pending_since = now(), banked = 0, ready = true, shields = 0, heat = 0, heat_at = null where group_id = gid;
+  update public.groups set house_tray = 0 where id = gid;
   insert into public.events(group_id, kind) values (gid, 'started');
 end $$;
 
@@ -374,6 +381,15 @@ begin
   return public._my_duel(me.id);
 end $$;
 
+-- one point of heat cools off in about half the time a pot takes to fill (1/42 of the game): 7 s in a 5-minute game,
+-- 86 s in an hour, 15 minutes at most. Cashing in at a normal pace never builds heat; spamming does.
+create or replace function public._cool_secs(g public.groups) returns numeric language sql immutable as $$
+  select least(900, greatest(5, coalesce(g.duration_minutes, 60) * 60 / 42.0))
+$$;
+create or replace function public._heat(p public.players, g public.groups) returns numeric language sql stable as $$
+  select greatest(0, coalesce(p.heat, 0) - coalesce(extract(epoch from now() - p.heat_at), 0) / public._cool_secs(g))
+$$;
+
 create or replace function public.my_state() returns json
 language plpgsql security definer set search_path = public as $$
 declare p public.players; g public.groups;
@@ -392,22 +408,24 @@ begin
     'now', now(),
     'me', json_build_object('id', p.id, 'name', p.name, 'photo', p.photo_path,
       'banked', round(p.banked), 'pending', round(public._pending(p, g), 2),
-      'inventory', p.inventory, 'can_fire', p.can_fire, 'ready', p.ready, 'slot_spins', p.slot_spins, 'shields', p.shields),
+      'inventory', p.inventory, 'can_fire', p.can_fire, 'ready', p.ready, 'slot_spins', p.slot_spins, 'shields', p.shields,
+      'heat', round(public._heat(p, g), 3), 'cool_secs', public._cool_secs(g)),
     'group', json_build_object('id', g.id, 'name', g.name, 'code', g.code, 'deadline', g.deadline,
       'started', g.started_at is not null, 'duration', g.duration_minutes, 'truce', g.truce_target,
       'truce_at', g.truce_at, 'truce_rate', g.truce_rate,
       'stuck_hours', g.stuck_hours, 'quiet', g.quiet_start <> g.quiet_end,
       'ended', coalesce(now() >= g.deadline, false), 'rate', g.pot_rate, 'cap', g.pot_cap,
-      'drain', g.drain_per_sec, 'penalty', g.wrong_penalty, 'is_admin', g.created_by = p.id),
+      'drain', g.drain_per_sec, 'penalty', g.wrong_penalty, 'is_admin', g.created_by = p.id, 'house_tray', round(g.house_tray)),
     'duel', public._my_duel(p.id),
-    'members', (select json_agg(json_build_object('id', id, 'name', name, 'photo', photo_path, 'ready', ready) order by joined_at)
-                from public.players where group_id = g.id));
+    'members', (select json_agg(json_build_object('id', m.id, 'name', m.name, 'photo', m.photo_path, 'ready', m.ready, 'heat', round(public._heat(m, g), 2)) order by m.joined_at)
+                from public.players m where m.group_id = g.id));
 end $$;
 
 -- ---------- cash in ----------
 create or replace function public.cash_in() returns json
 language plpgsql security definer set search_path = public as $$
 declare p public.players; g public.groups; b public.balls; pend numeric; broke numeric := 0; won numeric := 0; tv numeric; shielded uuid[];
+        h0 numeric; h1 numeric; spill numeric := 0; scoop numeric := 0;
 begin
   select * into p from public.players where id = auth.uid() for update;
   if not found then raise exception 'not in a game'; end if;
@@ -424,6 +442,10 @@ begin
   end if;
 
   pend := public._pending(p, g);
+  -- heat: every cash-in adds a point; crossing 2.5 tilts your machine
+  h0 := public._heat(p, g); h1 := least(3.5, h0 + 1);
+  update public.players set heat = h1, heat_at = now() where id = p.id;
+  if h0 < 2.5 and h1 >= 2.5 then insert into public.events(group_id, kind, actor) values (g.id, 'tilt', p.id); end if;
   -- truce: a shared meter climbs to the target within 20 seconds and keeps rising.
   -- Cash in before the target: docked the target. After it: win whatever the meter shows.
   if g.truce_target is not null then
@@ -446,22 +468,31 @@ begin
     update public.players set pending_base = pend / 2, pending_since = now() where id = p.id;
     insert into public.events(group_id, kind, actor) values (g.id, 'caught', p.id);
     return json_build_object('caught', true, 'resumed', false, 'ball_id', b.id, 'modifier', b.modifier,
-                             'pending', round(pend / 2, 2), 'banked', round(p.banked), 'broke_truce', broke, 'won_truce', won);
+                             'pending', round(pend / 2, 2), 'banked', round(p.banked), 'broke_truce', broke, 'won_truce', won,
+                             'heat', h1, 'cool_secs', public._cool_secs(g));
   end if;
 
-  update public.players set banked = banked + pend, pending_base = 0, pending_since = now() where id = p.id;
+  -- a tilted machine spills 30% of the cash-in into the house tray;
+  -- a fully cooled-off player scoops whatever is in the tray
+  if h1 >= 2.5 then spill := round(pend * 0.3, 2); end if;
+  if h0 < 0.5 and g.house_tray > 0 then scoop := g.house_tray; end if;
+  update public.groups set house_tray = house_tray - scoop + spill where id = g.id;
+  update public.players set banked = banked + pend - spill + scoop, pending_base = 0, pending_since = now() where id = p.id;
   -- a shield saves your pot once: used up only if there is something in the pot to save
   select coalesce(array_agg(o.id), '{}') into shielded from public.players o
-   where o.group_id = g.id and o.id <> p.id and o.shields > 0 and public._pending(o, g) >= 1
+   where o.group_id = g.id and o.id <> p.id and o.shields > 0 and public._pending(o, g) >= 1 and pend >= 1
      and not exists(select 1 from public.balls where target = o.id and status = 'playing');
   update public.players set shields = shields - 1 where id = any(shielded);
-  -- everyone else loses their pot, except anyone mid-puzzle (their pot is in play) or shielded
-  update public.players o set pending_base = 0, pending_since = now()
+  -- the gust matches the pot: everyone else loses as much as you cashed in (or all of theirs, if smaller),
+  -- except anyone mid-puzzle (their pot is in play) or shielded
+  update public.players o set pending_base = greatest(0, public._pending(o, g) - pend), pending_since = now()
    where o.group_id = g.id and o.id <> p.id and not (o.id = any(shielded))
      and not exists(select 1 from public.balls where target = o.id and status = 'playing');
-  insert into public.events(group_id, kind, actor) values (g.id, 'cashed', p.id);
+  insert into public.events(group_id, kind, actor, amount) values (g.id, 'cashed', p.id, round(pend, 2));
   insert into public.events(group_id, kind, actor) select g.id, 'shielded', unnest(shielded);
-  return json_build_object('caught', false, 'amount', round(pend), 'banked', round(p.banked + pend), 'broke_truce', broke, 'won_truce', won);
+  if scoop > 0 then insert into public.events(group_id, kind, actor, amount) values (g.id, 'scoop', p.id, round(scoop)); end if;
+  return json_build_object('caught', false, 'amount', round(pend), 'banked', round(p.banked + pend - spill + scoop), 'broke_truce', broke, 'won_truce', won,
+                           'heat', h1, 'cool_secs', public._cool_secs(g), 'spill', round(spill), 'scoop', round(scoop), 'house_tray', round(g.house_tray - scoop + spill));
 end $$;
 
 -- ---------- finish a ball ----------
@@ -654,7 +685,8 @@ begin
         select p.id into alt from public.players p where p.group_id = g.id
           and (p.immune_until is null or p.immune_until <= now())
           and not exists(select 1 from public.balls bl where bl.target = p.id and bl.status in ('waiting','playing'))
-          order by random() limit 1;
+          -- hot seat: players with 1.5+ heat are several times more likely to be picked
+          order by random() * case when public._heat(p, g) >= 1.5 then 0.25 else 1 end limit 1;
         if alt is not null then perform public._target_ball(g, alt, null, null); end if;
       end if;
     end if;
@@ -667,11 +699,11 @@ language plpgsql security definer set search_path = public as $$
 begin
   delete from public.balls where group_id = gid;
   delete from public.duels where group_id = gid;
-  update public.groups set started_at = null, deadline = null, lock_at = null, truce_target = null, truce_at = null, truce_rate = null,
+  update public.groups set started_at = null, deadline = null, lock_at = null, truce_target = null, truce_at = null, truce_rate = null, house_tray = 0,
          snapshot_done = false, ended_notified = false where id = gid;
   perform public._apply_speed(gid);
   update public.players set banked = 0, final_banked = null, pending_base = 0, pending_since = now(),
-         can_fire = false, inventory = '{}'::jsonb, immune_until = null, streak = 0, ready = false, slot_spins = 0, icon_run = null, icon_run_n = 0, shields = 0
+         can_fire = false, inventory = '{}'::jsonb, immune_until = null, streak = 0, ready = false, slot_spins = 0, icon_run = null, icon_run_n = 0, shields = 0, heat = 0, heat_at = null
    where group_id = gid;
   insert into public.events(group_id, kind) values (gid, 'ready');
 end $$;

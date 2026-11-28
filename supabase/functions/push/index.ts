@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
         body = (n > 1 ? "They cashed in with orbs waiting." : "They cashed in with an orb waiting.") + more; break;
       case "shielded": title = "Your shield held!"; body = (n > 1 ? `It saved your pot ${n} times.` : "Someone cashed in, but your shield saved your pot.") + more; break;
       case "cashed": title = n > 1 ? `You lost the game ${n} times` : "You lost the game";
-        body = (n > 1 ? "People keep cashing in. Your pot blew away." : "Someone cashed in. Your pot blew away.") + more; break;
+        body = (n > 1 ? "People keep cashing in. Gusts are hitting your pot." : "Someone cashed in. A gust hit your pot.") + more; break;
       case "truce": title = "TRUCE!"; body = "Nobody cash in until your pot reaches the truce number, or pay for it."; break;
       case "truce_broken": title = `${nameOf(last.actor)} broke the truce!`; body = "They cashed in early and got docked." + more; break;
       case "truce_over": title = `${nameOf(last.actor)} won the truce`; body = "They held their nerve and cashed in first." + more; break;

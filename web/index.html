@@ -826,6 +826,10 @@ function pegDraw(){
     let r=r0;if(win){const a=Math.min(1,(now-peg.resT)/0.3);r=r0*(1+0.35*a+0.1*Math.sin(now*10)*a)}
     const wob=near?Math.sin(now*30)*3:0;
     if(win){ctx.fillStyle=who===0?'#ff6b5740':'#ffd16640';ctx.fillRect(i*lw+2,g.laneTop,lw-4,g.floor-g.laneTop)}
+    if(ONLINE&&memberHeat(memberIds[who])>=HEAT_SEAT){ctx.save();ctx.globalCompositeOperation='lighter';const sa=0.22+0.08*Math.sin(now*3);
+      const sg=ctx.createLinearGradient(0,g.laneTop,0,g.faceY);sg.addColorStop(0,'rgba(255,79,163,0)');sg.addColorStop(1,'rgba(255,79,163,'+sa+')');ctx.fillStyle=sg;
+      ctx.beginPath();ctx.moveTo(fx-6,g.laneTop);ctx.lineTo(fx+6,g.laneTop);ctx.lineTo(fx+r*1.6,g.faceY+r);ctx.lineTo(fx-r*1.6,g.faceY+r);ctx.closePath();ctx.fill();ctx.restore();
+      ctx.font='400 10px Bungee,Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillStyle='#ff8fd1';ctx.fillText('HOT SEAT',fx,g.faceY-r-4)}
     drawFace(who,fx+wob,g.faceY,r,near||win);
     ctx.fillStyle=who===0?'#ff6b57':'#eaf6f4';ctx.font='600 13px Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='top';
     ctx.fillText(who===0?'You (backfire)':NAMES[who],fx,g.faceY+r+4);
@@ -907,11 +911,11 @@ function settle(c,G){
   }
   pot.coins.push({c,l:h[c]|0,j:(Math.random()-.5)*9,k:(Math.random()-.5)*4,s:Math.random()});h[c]=(h[c]|0)+1;
 }
-function potClear(kind){
+function potClear(kind,f){
   const G=potGeo(),pos=c=>[(c.c+.5)*G.cw+c.j,G.ground-c.l*G.ch];
   let take=pot.coins.map(pos).concat(pot.fall.map(f=>[f.x,f.y]));
-  if(kind==='half'){
-    pot.coins.sort((a,b)=>a.l-b.l);const keep=Math.floor(pot.coins.length/2);
+  if(kind==='half'||kind==='frac'){
+    pot.coins.sort((a,b)=>a.l-b.l);const keep=Math.floor(pot.coins.length*(kind==='half'?0.5:Math.max(0,1-f)));
     take=pot.coins.slice(keep).map(pos).concat(pot.fall.map(f=>[f.x,f.y]));pot.coins=pot.coins.slice(0,keep);
     pot.h=[];for(const c of pot.coins)pot.h[c.c]=Math.max(pot.h[c.c]|0,c.l+1);
   }else{pot.coins=[];pot.h=[]}
@@ -921,7 +925,7 @@ function potClear(kind){
   for(const ic of icons)take.push([ic.x,ic.y,ic]);
   for(const[x,y,ic]of take){
     const f={x,y,rot:Math.random()*6,vr:(Math.random()-.5)*20,age:0,icon:ic?ic.n:null,size:ic?ic.size:0};
-    if(kind==='wind')Object.assign(f,{vx:350+Math.random()*700+(x/W)*200,vy:-120-Math.random()*380,g:420});
+    if(kind==='wind'||kind==='frac')Object.assign(f,{vx:350+Math.random()*700+(x/W)*200,vy:-120-Math.random()*380,g:420});
     else if(kind==='bank')Object.assign(f,{x,y,vx:(Math.random()-.5)*120,vy:80+Math.random()*260,g:1500,delay:Math.random()*0.6,spill:true});
     else Object.assign(f,{vx:(Math.random()-.5)*800,vy:-250-Math.random()*450,g:1300});
     pot.flying.push(f);
@@ -1032,6 +1036,18 @@ async function slotSpin(){
   slotState.busy=false;$('slotSpin').disabled=false;renderSlot();
 }
 function tick(){if(!ac)return;try{const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=320+Math.random()*80;g.gain.setValueAtTime(0.015,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.03);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+0.04)}catch(e){}}
+// someone cashed in: the gust matches their cash-in, so it only takes as much as they banked
+function gustHit(amt){
+  if(mode!=='pot'||pot.busy)return;
+  if(myShields()>0&&pot.pend>=1)return shieldBlock();
+  if(!(amt>0)||amt>=pot.pend-0.5)return windAway(true);
+  gustAway(amt);
+}
+function gustAway(amt){
+  ensureAudio();const f=Math.min(1,amt/Math.max(1,pot.pend));potClear('frac',f);pot.pend=Math.max(0,pot.pend-amt);pot.wind=0.9;
+  noiseBurst(0.7,300,1500,0.3);navigator.vibrate&&navigator.vibrate(50);
+  toast('Orb','You lost the game. A gust took '+Math.round(amt)+' from your pot.');
+}
 function windAway(noShield){
   ensureAudio();if(mode!=='pot'||pot.busy)return;
   if(noShield!==true&&myShields()>0&&pot.pend>=1)return shieldBlock();
@@ -1045,12 +1061,16 @@ function cashIn(){
   const amt=Math.round(pot.pend);
   if(amt<1){flash('Nothing to cash in yet');return}
   if(Math.random()<S.ballChance){
+    heatStrike(Math.min(HEAT_MAX,heatNow()+1),7);
     pot.busy=true;pot.pend/=2;potClear('half');shake=0.4;noiseBurst(0.5,900,200,0.5);navigator.vibrate&&navigator.vibrate([200,80,200]);
     vegFx('lose');pops.push({t:'CAUGHT!',col:'#ff6b57',c:'A ball was waiting',sub:'Half your pot is gone',age:0});
     setTimeout(()=>{pot.busy=false;const keep=pot.pend;newPuzzle([]);potRun={pend:keep};hudScore()},1900);
   }else{
-    pot.bank+=amt;pot.pend=0;potClear('bank');savePot();popSound();jingle();navigator.vibrate&&navigator.vibrate([30,30,30,30,120]);
-    vegFx('win');pops.push({t:'+'+amt,col:'#ffd166',c:'BANKED',sub:'',age:0});
+    const h0=heatNow(),h1=Math.min(HEAT_MAX,h0+1),spill=h1>=HEAT_TILT?Math.round(amt*0.3):0,scoop=h0<0.5?Math.round(pot.tray||0):0;
+    pot.tray=(pot.tray||0)-scoop+spill;
+    pot.bank+=amt-spill+scoop;pot.pend=0;potClear('bank');savePot();popSound();jingle();navigator.vibrate&&navigator.vibrate([30,30,30,30,120]);
+    vegFx(spill?'lose':'win');pops.push(bankPop(amt,spill,scoop));
+    heatResponse({heat:h1,cool_secs:7,spill,scoop});
   }
 }
 function potStep(dt){
@@ -1080,6 +1100,7 @@ function potStep(dt){
   pot.fall=pot.fall.filter(c=>{const col=Math.max(0,Math.min(G.n-1,Math.floor(c.x/G.cw)));if(c.y<G.ground-(pot.h[col]|0)*G.ch)return true;settle(col,G);return false});
   for(const f of pot.flying){f.age+=dt;if(f.delay&&f.age<f.delay)continue;f.vy+=f.g*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.rot+=f.vr*dt}
   pot.flying=pot.flying.filter(f=>f.age<5&&f.y<H+60&&f.y>-120&&f.x>-80&&f.x<W+80);
+  heatStep(dt);
   pot.wind=Math.max(0,pot.wind-dt);pot.shieldFx=Math.max(0,(pot.shieldFx||0)-dt);
   for(const n of pot.news)n.age+=dt;pot.news=pot.news.filter(n=>n.age<5);
   for(const g of pot.gone)g.age+=dt;pot.gone=pot.gone.filter(g=>g.age<0.35);
@@ -1144,7 +1165,7 @@ function potDraw(){
   // the coin-pusher shelf: back wall with a sliding pusher, the deck, and the front lip
   // seen head-on and slightly from above: coming forward, the pusher drops lower on screen, grows a little,
   // catches more light and shows more of its top deck; going back it sinks into shadow
-  {const p=0.5-0.5*Math.cos(now*1.7),back=G.ground-58,yF=G.ground-40+p*12,hF=26+p*6,yB=yF+hF;
+  {const p=0.5-0.5*Math.cos(now*1.7),back=G.ground-58,yF=G.ground-40+p*12+(heatTilted()?(Math.random()-.5)*3:0),hF=26+p*6,yB=yF+hF;
    const wall=ctx.createLinearGradient(0,back,0,yF);wall.addColorStop(0,'#12030c');wall.addColorStop(1,'#2a0818');ctx.fillStyle=wall;ctx.fillRect(0,back,W,yF-back);
    // top deck of the pusher: lighter toward the front edge
    const yT=back+6,top=ctx.createLinearGradient(0,yT,0,yF);top.addColorStop(0,'#2a0a1e');top.addColorStop(1,'#6a1a40');ctx.fillStyle=top;ctx.fillRect(0,yT,W,yF-yT);
@@ -1172,11 +1193,12 @@ function potDraw(){
   // (banked is drawn big in the background)
   vegDrawFrame();
   // shield badge: top-left of the playfield, bobbing gently; the count shows if you hold more than one
-  {const n=myShields();if(n>0&&SPR.icon_shield){const V=vegGeo(),sx=V.P+36,sy=V.pf.y+62+Math.sin(now*1.6)*3,sz=56;
+  {const n=myShields();if(n>0&&SPR.icon_shield){const V=vegGeo(),sx=V.P+36,sy=V.pf.y+104+Math.sin(now*1.6)*3,sz=56;
     const gl=ctx.createRadialGradient(sx,sy,4,sx,sy,sz*0.9);gl.addColorStop(0,'#bfe6ff55');gl.addColorStop(1,'#bfe6ff00');ctx.fillStyle=gl;ctx.fillRect(sx-sz,sy-sz,sz*2,sz*2);
     drawIcon('shield',sx,sy,sz,Math.sin(now*0.9)*0.06);
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 12px Rubik,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#12061a';
     const lab=n>1?'SHIELD ×'+n:'SHIELD';ctx.strokeText(lab,sx,sy+sz*0.62);ctx.fillStyle='#e6f2ff';ctx.fillText(lab,sx,sy+sz*0.62)}}
+  heatOverlay();strikerDraw();trayDraw();
   // coins in flight: spilling off the lip, blown away, or scattered
   for(const f of pot.flying){if(f.delay&&f.age<f.delay)continue;
     if(f.icon)drawIcon(f.icon,f.x,f.y,f.size,f.rot);else drawCoinS(f.x,f.y,G.cw*0.62,0.5,.6,Math.floor(f.rot*1.3+8000))}
@@ -1291,6 +1313,7 @@ function vegDrawFrame(){
     let v,img=VEG.on;
     if(fx&&fx.kind==='win'){v=((b.i+Math.floor(fx.t*14))%2)?1:0.15;img=fx.t<1.3&&b.i%3===0?VEG.pink:VEG.on}
     else if(fx&&fx.kind==='lose'){v=0.35+0.65*Math.max(0,Math.sin(fx.t*9));img=VEG.red}
+    else if(heatTilted()){v=0.25+0.75*Math.max(0,Math.sin(now*5+b.i*0.7));img=VEG.red}
     else{
       const f=[()=>{const d=((b.i-now*3.2)%5+5)%5;return Math.max(0.12,1-d*0.7)},
                ()=>0.25+0.75*(0.5+0.5*Math.sin(now*1.6+(b.i%2)*Math.PI)),
@@ -1373,6 +1396,135 @@ function orbRim(p){
   ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill();
   ctx.fillStyle='#36e0ff33';ctx.beginPath();ctx.ellipse(p.x+p.r*0.55,p.y+p.r*0.38,p.r*0.16,p.r*0.07,0.9,0,7);ctx.fill();
   ctx.restore();
+}
+/* ---------- heat: the fairground high striker ----------
+   Every cash-in swings the mallet and sends the puck up the pole. Heat cools off over time and the puck
+   slides back down. 1.5+ = hot seat (wild orbs lean your way), 2.5 = ring the bell = TILT (30% of each
+   cash-in spills into the house tray, scooped by the next player to cash in from cold). */
+const HEAT_SEAT=1.5,HEAT_TILT=2.5,HEAT_MAX=3.5;
+const HEAT={h:0,at:0,cool:7,puck:0,vel:0,ding:false,swing:9,bellT:9,was:0,tray:0,toTray:[],spot:0,tiltT:0};
+{for(const n of ['bell','mallet']){const im=new Image();im.onload=()=>{SPR['hs_'+n]=im};im.src='sprites/hs_'+n+'.png'}}
+function heatNow(){return Math.max(0,HEAT.h-(Date.now()-HEAT.at)/1000/HEAT.cool)}
+function heatSet(h,cool){HEAT.h=Number(h)||0;HEAT.at=Date.now();if(cool)HEAT.cool=Number(cool)}
+function heatTray(){return ONLINE&&ONLINE.group?(Number(ONLINE.group.house_tray)||0):(pot.tray||0)}
+function heatTilted(){return heatNow()>=HEAT_TILT-1e-6}
+function memberHeat(id){if(!ONLINE||!ONLINE.members)return 0;const m=ONLINE.members.find(m=>m.id===id);if(!m)return 0;return Math.max(0,(Number(m.heat)||0)-(Date.now()-(ONLINE.heatAt||Date.now()))/1000/HEAT.cool)}
+function ding(){
+  if(!ac)return;
+  try{const t=ac.currentTime;for(const[m,v,d]of[[1,0.2,2.2],[2.4,0.08,1.4],[4.1,0.05,0.9],[6.8,0.02,0.5]]){const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=880*m;
+    g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(0.0004,t+d);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d+0.05)}}catch(e){}
+}
+function thwack(){noiseBurst(0.09,1800,400,0.35);if(!ac)return;try{const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.setValueAtTime(160,t);o.frequency.exponentialRampToValueAtTime(60,t+0.12);
+  g.gain.setValueAtTime(0.25,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.15);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+0.16)}catch(e){}}
+// a cash-in: swing the mallet, launch the puck towards the new heat (a little overshoot, like the real thing)
+function heatStrike(h,cool){
+  const before=HEAT.puck;heatSet(h,cool);HEAT.swing=0;thwack();
+  const top=Math.min(HEAT_TILT,heatNow()+0.35);HEAT.vel=Math.sqrt(2*6*Math.max(0.05,top-before));HEAT.ding=false;
+  const now=heatNow();
+  if(now>=HEAT_SEAT&&HEAT.was<HEAT_SEAT&&now<HEAT_TILT)pot.news.push({t:'HOT SEAT',b:'Wild orbs lean your way. Cool off a bit.',age:0});
+  HEAT.was=now;
+}
+function heatResponse(r){
+  if(r.heat!=null)heatStrike(r.heat,r.cool_secs);
+  if(ONLINE&&ONLINE.group&&r.house_tray!=null)ONLINE.group.house_tray=Number(r.house_tray);
+  const spill=Number(r.spill)||0,scoop=Number(r.scoop)||0;
+  if(spill>0){HEAT.tiltT=1.6;shake=Math.max(shake,0.25);const G=potGeo(),T=trayPos();
+    for(let k=0;k<Math.min(24,4+spill/8);k++)HEAT.toTray.push({x:W*(0.3+Math.random()*0.4),y:G.ground-10-Math.random()*40,tx:T.x+(Math.random()-.5)*30,ty:T.y,t:-k*0.04});
+  }
+  if(scoop>0){const T=trayPos();for(let k=0;k<30;k++)pot.flying.push({x:T.x+(Math.random()-.5)*40,y:T.y,vx:(Math.random()-.5)*300,vy:-100-Math.random()*200,g:1300,rot:Math.random()*6,vr:(Math.random()-.5)*14,age:0});
+    jingle();setTimeout(jingle,250)}
+}
+function bankPop(amt,spill,scoop){
+  if(spill>0)return{t:'+'+Math.round(amt-spill),col:'#ffd166',c:'TILT! '+Math.round(spill)+' spilled',sub:'Cool off to stop the spill',age:0};
+  if(scoop>0)return{t:'+'+Math.round(amt+scoop),col:'#ffd166',c:'HOUSE TRAY +'+Math.round(scoop),sub:'Patience pays',age:0};
+  return{t:'+'+Math.round(amt),col:'#ffd166',c:'BANKED',sub:'',age:0};
+}
+function trayPos(){const V=vegGeo();return{x:V.P+46,y:V.pf.y+44}}
+// the pole lives down the right-hand side of the playfield
+function strikerGeo(){const V=vegGeo(),G=V.G,x=W-V.P-18,top=V.pf.y+58,base=G.ground-74;return{x,top,base,len:base-top}}
+function heatStep(dt){
+  const rest=Math.min(HEAT_TILT,heatNow());
+  if(HEAT.vel!==0||HEAT.puck>rest+1e-3){HEAT.vel-=6*dt;HEAT.puck+=HEAT.vel*dt;
+    if(HEAT.puck>=HEAT_TILT){HEAT.puck=HEAT_TILT;if(HEAT.vel>0){if(!HEAT.ding){HEAT.ding=true;ding();HEAT.bellT=0;navigator.vibrate&&navigator.vibrate([30,30,60])}HEAT.vel=-HEAT.vel*0.25}}
+    if(HEAT.puck<=rest&&HEAT.vel<0){HEAT.puck=rest;HEAT.vel=0}}
+  else HEAT.puck=rest;
+  HEAT.swing+=dt;HEAT.bellT+=dt;HEAT.tiltT=Math.max(0,HEAT.tiltT-dt);
+  for(const c of HEAT.toTray)c.t+=dt;HEAT.toTray=HEAT.toTray.filter(c=>c.t<0.8);
+  const h=heatNow();if(h<HEAT_SEAT)HEAT.was=h;
+}
+const STRIKER={key:'',c:null};
+function strikerBuild(){
+  const S2=strikerGeo(),w=22,h=S2.len+30,[c,x]=vegCanvas(w+60,h+60),ox=30+w/2,oy=30;
+  // backboard: carnival red and cream stripes, gold edge
+  rrect(x,ox-w/2,oy,w,h,8);x.fillStyle='#e8b04a';x.fill();
+  rrect(x,ox-w/2+3,oy+3,w-6,h-6,6);x.save();x.clip();
+  const seg=h/14;for(let k=0;k<14;k++){x.fillStyle=k%2?'#f3ead8':'#c8102e';x.fillRect(ox-w/2,oy+k*seg,w,seg)}
+  // heat zones: hot seat in pink, tilt in red, painted over the stripes
+  const yOf=v=>oy+15+S2.len*(1-v/HEAT_TILT);
+  x.globalAlpha=0.55;x.fillStyle='#ff4fa3';x.fillRect(ox-w/2,yOf(HEAT_TILT),w,yOf(HEAT_SEAT)-yOf(HEAT_TILT));x.globalAlpha=1;
+  x.restore();
+  // the track the puck runs on
+  x.fillStyle='#3a1a08';x.fillRect(ox-2.5,oy+10,5,h-20);x.fillStyle='#ffe9a8';x.fillRect(ox-1,oy+10,1.2,h-20);
+  // tick marks
+  x.strokeStyle='#2a0712';x.lineWidth=1.5;for(let v=0.5;v<HEAT_TILT;v+=0.5){const y=yOf(v);x.beginPath();x.moveTo(ox-w/2+3,y);x.lineTo(ox-5,y);x.moveTo(ox+5,y);x.lineTo(ox+w/2-3,y);x.stroke()}
+  // base: the plunger pad
+  rrect(x,ox-w/2-6,oy+h-10,w+12,14,4);x.fillStyle='#5a2c06';x.fill();rrect(x,ox-11,oy+h-16,22,8,3);x.fillStyle='#c8102e';x.fill();
+  STRIKER.c=c;STRIKER.ox=ox;STRIKER.oy=oy;STRIKER.yOf=yOf;
+}
+function strikerDraw(){
+  const S2=strikerGeo(),key=W+'|'+H+'|'+DPR+'|'+Math.round(S2.len);if(STRIKER.key!==key){STRIKER.key=key;strikerBuild()}
+  const now=performance.now()/1000,X=S2.x-STRIKER.ox,Y=S2.top-15-STRIKER.oy,tilt=heatTilted(),h=heatNow();
+  ctx.drawImage(STRIKER.c,X,Y,STRIKER.c.width/DPR,STRIKER.c.height/DPR);
+  // labels
+  ctx.save();ctx.textAlign='right';ctx.textBaseline='middle';ctx.font='400 9px Bungee,Rubik,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#12061a';
+  const ly=v=>Y+STRIKER.yOf(v);
+  ctx.strokeText('HOT SEAT',S2.x-15,ly(HEAT_SEAT));ctx.fillStyle=h>=HEAT_SEAT?'#ff8fd1':'#e9bfd9';ctx.fillText('HOT SEAT',S2.x-15,ly(HEAT_SEAT));
+  ctx.strokeText('TILT',S2.x-18,ly(HEAT_TILT)+2);ctx.fillStyle=tilt?'#ff6b57':'#e9bfd9';ctx.fillText('TILT',S2.x-18,ly(HEAT_TILT)+2);
+  ctx.restore();
+  // bell at the top: swings and flashes when it rings
+  {const by=S2.top-24,bt=HEAT.bellT,sw=bt<1.2?Math.sin(bt*22)*0.35*(1-bt/1.2):0,sz=34;
+   if(bt<0.6||tilt){const a=bt<0.6?1-bt/0.6:0.35+0.25*Math.sin(now*8),gl=ctx.createRadialGradient(S2.x,by,2,S2.x,by,46);gl.addColorStop(0,'rgba(255,220,120,'+a+')');gl.addColorStop(1,'rgba(255,220,120,0)');ctx.fillStyle=gl;ctx.fillRect(S2.x-46,by-46,92,92)}
+   ctx.save();ctx.translate(S2.x,by-sz*0.4);ctx.rotate(sw);
+   if(SPR.hs_bell)ctx.drawImage(SPR.hs_bell,-sz/2,0,sz,sz);
+   else{const g=ctx.createLinearGradient(-sz/2,0,sz/2,0);g.addColorStop(0,'#8a5a12');g.addColorStop(.4,'#ffe9a8');g.addColorStop(1,'#8a5a12');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(-sz*0.15,sz*0.1);ctx.quadraticCurveTo(-sz*0.42,sz*0.2,-sz*0.45,sz*0.8);ctx.lineTo(sz*0.45,sz*0.8);ctx.quadraticCurveTo(sz*0.42,sz*0.2,sz*0.15,sz*0.1);ctx.closePath();ctx.fill()}
+   ctx.restore()}
+  // the puck
+  {const py=Y+STRIKER.yOf(Math.min(HEAT_TILT,HEAT.puck)),hot=HEAT.puck>=HEAT_SEAT;
+   const gl=ctx.createRadialGradient(S2.x,py,1,S2.x,py,20);gl.addColorStop(0,hot?'#ff4fa3aa':'#ffd16688');gl.addColorStop(1,'#ff4fa300');ctx.fillStyle=gl;ctx.fillRect(S2.x-20,py-20,40,40);
+   rrect(ctx,S2.x-10,py-6,20,12,5);const g=ctx.createLinearGradient(0,py-6,0,py+6);g.addColorStop(0,'#fff1c0');g.addColorStop(.5,'#e8b04a');g.addColorStop(1,'#7a4a10');ctx.fillStyle=g;ctx.fill();
+   ctx.strokeStyle='#4a2406';ctx.lineWidth=1;ctx.stroke()}
+  // the mallet: rests against the base, swings down on every cash-in
+  {const bx=S2.x-26,by=S2.base+4,k=HEAT.swing,ang=k<0.12?-1.1+k/0.12*1.25:k<0.5?0.15-0.15*Math.min(1,(k-0.12)/0.38)-0.5*Math.min(1,(k-0.12)/0.38):-0.5,len=44;
+   ctx.save();ctx.translate(bx,by);ctx.rotate(ang);
+   if(SPR.hs_mallet)ctx.drawImage(SPR.hs_mallet,-len*0.15,-len*0.95,len,len);
+   else{ctx.fillStyle='#8a5a2a';ctx.fillRect(-2,-len,4,len);ctx.fillStyle='#c8102e';rrect(ctx,-9,-len-10,18,14,3);ctx.fill()}
+   ctx.restore();
+   if(k<0.2){ctx.globalAlpha=1-k/0.2;drawGlint(S2.x,S2.base,7);ctx.globalAlpha=1}}
+}
+// house tray: a little gold tray hanging under the marquee, with whatever tilted players spilled
+function trayDraw(){
+  const amt=heatTray(),T=trayPos();
+  for(const c of HEAT.toTray){if(c.t<0)continue;const k=Math.min(1,c.t/0.8),x=c.x+(c.tx-c.x)*k,y=c.y+(c.ty-c.y)*k-Math.sin(k*Math.PI)*80;drawCoinS(x,y,9,0.5,.8,Math.floor(c.t*20))}
+  if(amt<1&&!HEAT.toTray.length)return;
+  ctx.save();ctx.strokeStyle='#e8b04a';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(T.x-24,T.y-26);ctx.lineTo(T.x-20,T.y-6);ctx.moveTo(T.x+24,T.y-26);ctx.lineTo(T.x+20,T.y-6);ctx.stroke();
+  const n=Math.min(9,Math.ceil(amt/40));for(let k=0;k<n;k++)drawCoinS(T.x-16+(k%5)*8,T.y-6-Math.floor(k/5)*4,7,0.45,.7,null);
+  ctx.beginPath();ctx.moveTo(T.x-28,T.y-6);ctx.lineTo(T.x+28,T.y-6);ctx.lineTo(T.x+22,T.y+4);ctx.lineTo(T.x-22,T.y+4);ctx.closePath();
+  const g=ctx.createLinearGradient(0,T.y-6,0,T.y+4);g.addColorStop(0,'#fff1c0');g.addColorStop(1,'#8a5a12');ctx.fillStyle=g;ctx.fill();
+  ctx.textAlign='center';ctx.textBaseline='top';ctx.font='400 9px Bungee,Rubik,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#12061a';
+  const lab='HOUSE TRAY '+Math.round(amt);ctx.strokeText(lab,T.x,T.y+7);ctx.fillStyle='#ffd166';ctx.fillText(lab,T.x,T.y+7);ctx.restore();
+}
+// hot seat spotlight on your pile, and the TILT sign
+const TILTSIGN={c:null};
+function heatOverlay(){
+  const now=performance.now()/1000,h=heatNow(),G=potGeo();
+  if(h>=HEAT_SEAT){ctx.save();ctx.globalCompositeOperation='lighter';const a=(0.10+0.05*Math.sin(now*2))*Math.min(1,(h-HEAT_SEAT)*3+0.4);
+    const g=ctx.createLinearGradient(0,G.top,0,G.ground);g.addColorStop(0,'rgba(255,79,163,'+(a*1.6)+')');g.addColorStop(1,'rgba(255,79,163,'+(a*0.6)+')');ctx.fillStyle=g;
+    ctx.beginPath();ctx.moveTo(W/2-14,G.top-10);ctx.lineTo(W/2+14,G.top-10);ctx.lineTo(W*0.85,G.ground+10);ctx.lineTo(W*0.15,G.ground+10);ctx.closePath();ctx.fill();ctx.restore()}
+  if(h>=HEAT_TILT||HEAT.tiltT>0){
+    if(!TILTSIGN.c){const[c,x]=vegCanvas(220,90);x.textAlign='center';x.textBaseline='middle';x.font='400 54px Monoton,Bungee,sans-serif';
+      for(const[b,a,col]of[[26,0.6,'#ff2a1a'],[10,0.9,'#ff4a3a'],[0,1,'#ffd6cf']]){x.shadowBlur=b;x.shadowColor='#ff2a1a';x.globalAlpha=a;x.fillStyle=col;x.fillText('TILT',110,48)}TILTSIGN.c=c}
+    const fl=(Math.sin(now*31)>0.7||Math.sin(now*7.3)>0.95)?0.35:1;ctx.save();ctx.globalAlpha=0.85*fl;ctx.globalCompositeOperation='lighter';
+    ctx.drawImage(TILTSIGN.c,W/2-110,G.top+(G.ground-G.top)*0.42-45,220,90);ctx.restore()}
 }
 /* ---------- ambient lounge: generated live, never loops ----------
    A warm low-passed pad drifting through four lounge chords, a soft brown-noise hush like a distant
@@ -1495,11 +1647,12 @@ async function netRefresh(first) {
   const wasNull = !ONLINE;
   ONLINE = ONLINE || {};
   Object.assign(ONLINE, { me: st.me, group: st.group, members: st.members, canFire: st.me.can_fire });
+  ONLINE.heatAt = Date.now(); if (st.me.heat != null) heatSet(st.me.heat, st.me.cool_secs);
   $('joinui').classList.remove('show');
   // server values drive the pot; if it dropped since we last looked, someone cashed in
   if (!pot.busy && mode === 'pot') {
     const np = Number(st.me.pending);
-    if (!wasNull && st.group.started && ONLINE.inLobby === false && np < pot.pend - 1 && pot.pend > 3) windAway(true);
+    if (!wasNull && st.group.started && ONLINE.inLobby === false && np < pot.pend - 1 && pot.pend > 3) { if (np < 1) windAway(true); else gustAway(pot.pend - np); }
     pot.pend = np; pot.bank = Number(st.me.banked);
   }
   S.potCap = Number(st.group.cap); S.potRate = Number(st.group.rate) / 3600;
@@ -1568,7 +1721,9 @@ function subscribeEvents() {
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'events', filter: 'group_id=eq.' + ONLINE.group.id }, ({ new: ev }) => {
       if (ev.actor === ONLINE.me.id) return;
       const who = (ONLINE.members.find(m => m.id === ev.actor) || {}).name || 'Someone';
-      if (ev.kind === 'cashed') { if (mode === 'pot' && !pot.busy) windAway(); else if (myShields() > 0) toast('Your shield held!', 'Someone cashed in, but your pot is safe.'); else toast('Orb', 'You lost the game. Someone cashed in.'); setTimeout(netRefresh, 1500); }
+      if (ev.kind === 'cashed') { if (mode === 'pot' && !pot.busy) gustHit(ev.amount == null ? Infinity : Number(ev.amount)); else if (myShields() > 0) toast('Your shield held!', 'Someone cashed in, but your pot is safe.'); else toast('Orb', 'You lost the game. Someone cashed in.'); setTimeout(netRefresh, 1500); }
+      else if (ev.kind === 'tilt') { toast(who + ' TILTED!', 'Their cash-ins are spilling into the house tray.'); netRefresh(); }
+      else if (ev.kind === 'scoop') { toast(who + ' scooped the house tray', '+' + Math.round(Number(ev.amount) || 0) + ' for being patient.'); netRefresh(); }
       else if (ev.kind === 'shielded') toast(who + "'s shield held", 'Their pot survived the cash-in.');
       else if (ev.kind === 'caught') toast('Orb', who + ' has lost the game');
       else if (ev.kind === 'joined') { toast('Orb', who + ' joined the game'); netRefresh(); }
@@ -1618,6 +1773,7 @@ async function cashInOnline() {
   if (Number(r.won_truce) > 0) { pops.push({ t: '+' + r.won_truce, col: '#5fe0b0', c: 'TRUCE WON', sub: 'Nerves of steel', age: 0 }); popSound(); }
   if (Number(r.broke_truce) > 0) { pops.push({ t: '-' + r.broke_truce, col: '#ff6b57', c: 'TRUCE BROKEN', sub: 'Everyone saw that', age: 0 }); shake = 0.3; }
   ONLINE.group.truce = null; renderTruce();
+  heatResponse(r);
   if (r.caught) {
     pot.pend = Number(r.pending) * (r.resumed ? 1 : 2);
     if (!r.resumed) { pot.pend /= 2; potClear('half'); shake = 0.4; noiseBurst(0.5, 900, 200, 0.5); navigator.vibrate && navigator.vibrate([200, 80, 200]);
@@ -1636,7 +1792,7 @@ async function cashInOnline() {
     const amt = Number(r.amount);
     pot.bank = Number(r.banked); pot.pend = 0; potClear('bank'); popSound(); jingle(); pot.busy = false;
     navigator.vibrate && navigator.vibrate([30, 30, 30, 30, 120]);
-    vegFx('win'); pops.push({ t: '+' + amt, col: '#ffd166', c: 'BANKED', sub: '', age: 0 });
+    vegFx(Number(r.spill) ? 'lose' : 'win'); pops.push(bankPop(amt, Number(r.spill) || 0, Number(r.scoop) || 0));
   }
 }
 
@@ -1963,15 +2119,17 @@ function labPend(p) {
   if (others.length && others.every(o => o.banked > p.banked) && p.banked < 0.9 * Math.min(...others.map(o => o.banked))) mult = 1.25;
   return Math.min(g.cap, p.base + g.rate * hrs * mult);
 }
-function labEvent(kind, actor) { if (LAB.handler) setTimeout(() => LAB.handler({ new: { kind, actor, group_id: 'lab' } }), 60); }
+function labEvent(kind, actor, amount) { if (LAB.handler) setTimeout(() => LAB.handler({ new: { kind, actor, group_id: 'lab', amount: amount ?? null } }), 60); }
+const labCool = () => Math.min(900, Math.max(5, LAB.g.duration * 60 / 42));
+const labHeat = p => Math.max(0, (p.heat || 0) - (labNow() - (p.heatAt || 0)) / 1000 / labCool());
 function labStart() {
   const g = LAB.g, now = labNow(); g.started_at = now; g.deadline = now + g.duration * 60000; g.truce = null; labSpeed();
-  for (const p of LAB.players) Object.assign(p, { base: 0, since: now, banked: 0, ready: true, can_fire: false, inventory: {}, immune: 0, streak: 0, slot: 0 });
+  for (const p of LAB.players) Object.assign(p, { base: 0, since: now, banked: 0, ready: true, can_fire: false, inventory: {}, immune: 0, streak: 0, slot: 0, heat: 0, heatAt: 0 }); g.house_tray = 0;
   LAB.balls = []; LAB.duels = []; LAB.lastWild = 0; labEvent('started', null);
 }
 function labReset() {
   const g = LAB.g; g.started_at = null; g.deadline = null; g.truce = null; LAB.balls = []; LAB.duels = [];
-  for (const p of LAB.players) Object.assign(p, { banked: 0, base: 0, since: labNow(), can_fire: false, inventory: {}, ready: p.id !== 'me' });
+  for (const p of LAB.players) Object.assign(p, { banked: 0, base: 0, since: labNow(), can_fire: false, inventory: {}, ready: p.id !== 'me', heat: 0, heatAt: 0 }); g.house_tray = 0;
   labEvent('ready', null);
 }
 function labTarget(tgt, snd, mod) {
@@ -2013,20 +2171,24 @@ function labCashIn(pid) {
   const playing = LAB.balls.find(b => b.target === pid && b.status === 'playing');
   if (playing) return { caught: true, resumed: true, ball_id: playing.id, modifier: playing.modifier, pending: Math.round(p.base * 100) / 100, banked: Math.round(p.banked) };
   const pend = labPend(p); let broke = 0, won = 0;
+  const h0 = labHeat(p), h1 = Math.min(3.5, h0 + 1); p.heat = h1; p.heatAt = labNow(); if (h0 < 2.5 && h1 >= 2.5) labEvent('tilt', pid);
   if (g.truce) {
     const tv = Math.min(g.truce * 3, g.truce_rate * (labNow() - g.truce_at) / 1000), t = g.truce; g.truce = null;
     if (tv < t) { p.banked = Math.max(0, p.banked - t); broke = t; labEvent('truce_broken', pid); } else { won = Math.round(tv); p.banked += won; labEvent('truce_over', pid); }
   }
   const b = LAB.balls.find(b => b.target === pid && b.status === 'waiting');
   if (b) { b.status = 'playing'; b.opened = labNow(); p.base = pend / 2; p.since = labNow(); labEvent('caught', pid);
-    return { caught: true, resumed: false, ball_id: b.id, modifier: b.modifier, pending: Math.round(pend / 2 * 100) / 100, banked: Math.round(p.banked), broke_truce: broke, won_truce: won }; }
-  p.banked += pend; p.base = 0; p.since = labNow();
-  const saved = LAB.players.filter(o => o !== p && o.shields > 0 && labPend(o) >= 1 && !LAB.balls.some(b => b.target === o.id && b.status === 'playing'));
+    return { caught: true, resumed: false, ball_id: b.id, modifier: b.modifier, pending: Math.round(pend / 2 * 100) / 100, banked: Math.round(p.banked), broke_truce: broke, won_truce: won, heat: h1, cool_secs: labCool() }; }
+  const spill = h1 >= 2.5 ? Math.round(pend * 0.3 * 100) / 100 : 0, scoop = h0 < 0.5 ? (g.house_tray || 0) : 0;
+  g.house_tray = (g.house_tray || 0) - scoop + spill;
+  p.banked += pend - spill + scoop; p.base = 0; p.since = labNow();
+  const saved = LAB.players.filter(o => o !== p && o.shields > 0 && labPend(o) >= 1 && pend >= 1 && !LAB.balls.some(b => b.target === o.id && b.status === 'playing'));
   for (const o of saved) o.shields--;
-  for (const o of LAB.players) if (o !== p && !saved.includes(o) && !LAB.balls.some(b => b.target === o.id && b.status === 'playing')) { o.base = 0; o.since = labNow(); }
-  labEvent('cashed', pid);
+  for (const o of LAB.players) if (o !== p && !saved.includes(o) && !LAB.balls.some(b => b.target === o.id && b.status === 'playing')) { o.base = Math.max(0, labPend(o) - pend); o.since = labNow(); }
+  labEvent('cashed', pid, Math.round(pend * 100) / 100);
   for (const o of saved) labEvent('shielded', o.id);
-  return { caught: false, amount: Math.round(pend), banked: Math.round(p.banked), broke_truce: broke, won_truce: won };
+  if (scoop > 0) labEvent('scoop', pid, Math.round(scoop));
+  return { caught: false, amount: Math.round(pend), banked: Math.round(p.banked), broke_truce: broke, won_truce: won, heat: h1, cool_secs: labCool(), spill: Math.round(spill), scoop: Math.round(scoop), house_tray: Math.round(g.house_tray) };
 }
 function labFire(pid, targets, mod, bonus) {
   const p = labP(pid);
@@ -2054,11 +2216,11 @@ const LABRPC = {
     const me = labP('me'), g = LAB.g; labDuelExpire();
     if (g.deadline && labNow() > g.deadline + 15 * 60000) labReset();
     return { in_game: true, now: new Date().toISOString(),
-      me: { id: 'me', name: me.name, photo: me.photo, banked: Math.round(me.banked), pending: Math.round(labPend(me) * 100) / 100, inventory: me.inventory, can_fire: me.can_fire, ready: me.ready, slot_spins: me.slot || 0, shields: me.shields || 0 },
+      me: { id: 'me', name: me.name, photo: me.photo, banked: Math.round(me.banked), pending: Math.round(labPend(me) * 100) / 100, inventory: me.inventory, can_fire: me.can_fire, ready: me.ready, slot_spins: me.slot || 0, shields: me.shields || 0, heat: Math.round(labHeat(me) * 1000) / 1000, cool_secs: labCool() },
       group: { id: 'lab', name: g.name, code: g.code, deadline: g.deadline ? new Date(g.deadline).toISOString() : null, started: !!g.started_at, duration: g.duration,
         truce: g.truce, truce_at: g.truce_at ? new Date(g.truce_at).toISOString() : null, truce_rate: g.truce_rate, stuck_hours: g.stuck_hours, quiet: g.quiet,
-        ended: labEnded(), rate: g.rate, cap: g.cap, drain: g.drain, penalty: g.penalty, is_admin: true },
-      duel: labDuelState('me'), members: LAB.players.map(p => ({ id: p.id, name: p.name, photo: p.photo, ready: p.ready })) };
+        ended: labEnded(), rate: g.rate, cap: g.cap, drain: g.drain, penalty: g.penalty, is_admin: true, house_tray: Math.round(g.house_tray || 0) },
+      duel: labDuelState('me'), members: LAB.players.map(p => ({ id: p.id, name: p.name, photo: p.photo, ready: p.ready, heat: Math.round(labHeat(p) * 100) / 100 })) };
   },
   set_ready({ p_ready }) { if (LAB.g.started_at) return { started: true }; labP('me').ready = p_ready !== false; if (LAB.players.length >= 2 && LAB.players.every(p => p.ready)) { labStart(); return { started: true }; } return { started: false }; },
   start_now() { labStart(); },
@@ -2118,7 +2280,7 @@ function labTick() {
     const active = LAB.balls.filter(b => b.status === 'waiting' || b.status === 'playing').length;
     if (active < Math.ceil(LAB.players.length / 2) && now - LAB.lastWild > g.wild_hours * 3.6e6) {
       const free = LAB.players.filter(p => !LAB.balls.some(b => b.target === p.id && (b.status === 'waiting' || b.status === 'playing')));
-      if (free.length) { labTarget(free[Math.floor(Math.random() * free.length)].id, null, null); LAB.lastWild = now; }
+      if (free.length) { const pickW = free.map(p => Math.random() * (labHeat(p) >= 1.5 ? 0.25 : 1)), k = pickW.indexOf(Math.min(...pickW)); labTarget(free[k].id, null, null); LAB.lastWild = now; }
     }
   }
   if (LAB.opts.botRate > 0) for (const p of LAB.players) {
@@ -2169,6 +2331,9 @@ const LABJUMPS = [
   ['Slot machine', async () => { labEnsureStarted(); await labGoPot(); labP('me').slot = Math.max(3, Math.min(9, pot.icons.length || 5)); await netRefresh(); }],
   ['Give me a shield', async () => { labEnsureStarted(); labP('me').shields = (labP('me').shields || 0) + 1; await labGoPot(); await netRefresh(); }],
   ['Shield blocks a cash-in', async () => { labEnsureStarted(); const me = labP('me'); me.shields = Math.max(1, me.shields || 0); me.base = Math.max(me.base, LAB.g.cap * 0.5); me.since = labNow(); await labGoPot(); await netRefresh(); const b = labP('bot1'); b.base = 100; setTimeout(() => labCashIn('bot1'), 600); }],
+  ['Get hot', async () => { labEnsureStarted(); LAB.balls.filter(b => b.target === 'me' && b.status === 'waiting').forEach(b => b.status = 'solved'); const me = labP('me'); me.base = Math.max(me.base, LAB.g.cap * 0.3); me.since = labNow(); me.heat = 0.8; me.heatAt = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 500); }],
+  ['Get tilted', async () => { labEnsureStarted(); LAB.balls.filter(b => b.target === 'me' && b.status === 'waiting').forEach(b => b.status = 'solved'); const me = labP('me'); me.base = Math.max(me.base, LAB.g.cap * 0.5); me.since = labNow(); me.heat = 1.8; me.heatAt = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 500); }],
+  ['Scoop the house tray', async () => { labEnsureStarted(); LAB.balls.filter(b => b.target === 'me' && b.status === 'waiting').forEach(b => b.status = 'solved'); const me = labP('me'); LAB.g.house_tray = 240; me.heat = 0; me.base = Math.max(me.base, LAB.g.cap * 0.3); me.since = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 1200); }],
   ['Final countdown', async () => { labEnsureStarted(); LAB.g.deadline = labNow() + 65000; await labGoPot(); }],
   ['Results', async () => { labEnsureStarted(); LAB.players.forEach((p, i) => { if (p.id !== 'me' && !p.banked) p.banked = 300 + Math.round(Math.random() * 1500); }); LAB.g.deadline = labNow() - 1000; labCloseAll(); ONLINE.endShown = false; await netRefresh(); }],
 ];
