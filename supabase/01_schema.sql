@@ -92,6 +92,8 @@ alter table public.players add column if not exists shields int not null default
 -- heat: every cash-in adds 1, and it cools off over time. 1.5+ puts you in the hot seat, 2.5+ tilts your machine
 alter table public.players add column if not exists heat numeric not null default 0;
 alter table public.players add column if not exists heat_at timestamptz;
+-- ringing the bell tilts your machine for a while (and drops the puck back to zero)
+alter table public.players add column if not exists tilt_until timestamptz;
 -- the house tray: spillage from tilted machines, scooped by the next patient player to cash in
 alter table public.groups add column if not exists house_tray numeric not null default 0;
 alter table public.events add column if not exists amount numeric;
@@ -219,7 +221,7 @@ begin
   returning * into g;
   if not found then return; end if;
   perform public._apply_speed(gid);
-  update public.players set pending_base = 0, pending_since = now(), banked = 0, ready = true, shields = 0, heat = 0, heat_at = null where group_id = gid;
+  update public.players set pending_base = 0, pending_since = now(), banked = 0, ready = true, shields = 0, heat = 0, heat_at = null, tilt_until = null where group_id = gid;
   update public.groups set house_tray = 0 where id = gid;
   insert into public.events(group_id, kind) values (gid, 'started');
 end $$;
@@ -381,13 +383,28 @@ begin
   return public._my_duel(me.id);
 end $$;
 
--- one point of heat cools off in about half the time a pot takes to fill (1/42 of the game): 7 s in a 5-minute game,
--- 86 s in an hour, 15 minutes at most. Cashing in at a normal pace never builds heat; spamming does.
+-- heat rules scale with the game: short games are frantic by design, so they are far more forgiving
+--   game length   hot seat   bell (tilt)   one point cools in   tilt lasts
+--   up to 10 min    2.5          4              6-12 s             15-30 s
+--   up to 1 hour    2            3.5            up to 72 s         up to 3 min
+--   longer          1.5          3              up to 15 min       up to 10 min
 create or replace function public._cool_secs(g public.groups) returns numeric language sql immutable as $$
-  select least(900, greatest(5, coalesce(g.duration_minutes, 60) * 60 / 42.0))
+  select least(900, greatest(5, coalesce(g.duration_minutes, 60) * 60 / 50.0))
+$$;
+create or replace function public._heat_seat(g public.groups) returns numeric language sql immutable as $$
+  select case when coalesce(g.duration_minutes, 60) <= 10 then 2.5 when g.duration_minutes <= 60 then 2 else 1.5 end::numeric
+$$;
+create or replace function public._heat_tilt(g public.groups) returns numeric language sql immutable as $$
+  select case when coalesce(g.duration_minutes, 60) <= 10 then 4 when g.duration_minutes <= 60 then 3.5 else 3 end::numeric
+$$;
+create or replace function public._tilt_secs(g public.groups) returns numeric language sql immutable as $$
+  select least(600, greatest(15, coalesce(g.duration_minutes, 60) * 60 / 20.0))
 $$;
 create or replace function public._heat(p public.players, g public.groups) returns numeric language sql stable as $$
   select greatest(0, coalesce(p.heat, 0) - coalesce(extract(epoch from now() - p.heat_at), 0) / public._cool_secs(g))
+$$;
+create or replace function public._hot(p public.players, g public.groups) returns boolean language sql stable as $$
+  select coalesce(p.tilt_until > now(), false) or public._heat(p, g) >= public._heat_seat(g)
 $$;
 
 create or replace function public.my_state() returns json
@@ -409,7 +426,8 @@ begin
     'me', json_build_object('id', p.id, 'name', p.name, 'photo', p.photo_path,
       'banked', round(p.banked), 'pending', round(public._pending(p, g), 2),
       'inventory', p.inventory, 'can_fire', p.can_fire, 'ready', p.ready, 'slot_spins', p.slot_spins, 'shields', p.shields,
-      'heat', round(public._heat(p, g), 3), 'cool_secs', public._cool_secs(g)),
+      'heat', round(public._heat(p, g), 3), 'cool_secs', public._cool_secs(g), 'seat', public._heat_seat(g), 'tilt', public._heat_tilt(g),
+      'tilt_left', round(greatest(0, coalesce(extract(epoch from p.tilt_until - now()), 0))::numeric, 1)),
     'group', json_build_object('id', g.id, 'name', g.name, 'code', g.code, 'deadline', g.deadline,
       'started', g.started_at is not null, 'duration', g.duration_minutes, 'truce', g.truce_target,
       'truce_at', g.truce_at, 'truce_rate', g.truce_rate,
@@ -417,7 +435,7 @@ begin
       'ended', coalesce(now() >= g.deadline, false), 'rate', g.pot_rate, 'cap', g.pot_cap,
       'drain', g.drain_per_sec, 'penalty', g.wrong_penalty, 'is_admin', g.created_by = p.id, 'house_tray', round(g.house_tray)),
     'duel', public._my_duel(p.id),
-    'members', (select json_agg(json_build_object('id', m.id, 'name', m.name, 'photo', m.photo_path, 'ready', m.ready, 'heat', round(public._heat(m, g), 2)) order by m.joined_at)
+    'members', (select json_agg(json_build_object('id', m.id, 'name', m.name, 'photo', m.photo_path, 'ready', m.ready, 'heat', round(public._heat(m, g), 2), 'hot', public._hot(m, g)) order by m.joined_at)
                 from public.players m where m.group_id = g.id));
 end $$;
 
@@ -425,7 +443,7 @@ end $$;
 create or replace function public.cash_in() returns json
 language plpgsql security definer set search_path = public as $$
 declare p public.players; g public.groups; b public.balls; pend numeric; broke numeric := 0; won numeric := 0; tv numeric; shielded uuid[];
-        h0 numeric; h1 numeric; spill numeric := 0; scoop numeric := 0;
+        h0 numeric; h1 numeric; spill numeric := 0; scoop numeric := 0; was_tilted boolean; rang boolean := false;
 begin
   select * into p from public.players where id = auth.uid() for update;
   if not found then raise exception 'not in a game'; end if;
@@ -442,10 +460,15 @@ begin
   end if;
 
   pend := public._pending(p, g);
-  -- heat: every cash-in adds a point; crossing 2.5 tilts your machine
-  h0 := public._heat(p, g); h1 := least(3.5, h0 + 1);
-  update public.players set heat = h1, heat_at = now() where id = p.id;
-  if h0 < 2.5 and h1 >= 2.5 then insert into public.events(group_id, kind, actor) values (g.id, 'tilt', p.id); end if;
+  -- heat: every cash-in adds a point; reaching the bell tilts your machine for a set time and the puck drops back to 0
+  h0 := public._heat(p, g); h1 := h0 + 1; was_tilted := coalesce(p.tilt_until > now(), false);
+  if h1 >= public._heat_tilt(g) then
+    rang := true; h1 := 0;
+    update public.players set heat = 0, heat_at = now(), tilt_until = now() + make_interval(secs => public._tilt_secs(g)::int) where id = p.id;
+    insert into public.events(group_id, kind, actor) values (g.id, 'tilt', p.id);
+  else
+    update public.players set heat = h1, heat_at = now() where id = p.id;
+  end if;
   -- truce: a shared meter climbs to the target within 20 seconds and keeps rising.
   -- Cash in before the target: docked the target. After it: win whatever the meter shows.
   if g.truce_target is not null then
@@ -469,13 +492,13 @@ begin
     insert into public.events(group_id, kind, actor) values (g.id, 'caught', p.id);
     return json_build_object('caught', true, 'resumed', false, 'ball_id', b.id, 'modifier', b.modifier,
                              'pending', round(pend / 2, 2), 'banked', round(p.banked), 'broke_truce', broke, 'won_truce', won,
-                             'heat', h1, 'cool_secs', public._cool_secs(g));
+                             'heat', h1, 'cool_secs', public._cool_secs(g), 'rang', rang, 'tilt_left', case when rang then public._tilt_secs(g) else 0 end);
   end if;
 
   -- a tilted machine spills 30% of the cash-in into the house tray;
   -- a fully cooled-off player scoops whatever is in the tray
-  if h1 >= 2.5 then spill := round(pend * 0.3, 2); end if;
-  if h0 < 0.5 and g.house_tray > 0 then scoop := g.house_tray; end if;
+  if rang or was_tilted then spill := round(pend * 0.3, 2); end if;
+  if h0 < 0.5 and not was_tilted and g.house_tray > 0 then scoop := g.house_tray; end if;
   update public.groups set house_tray = house_tray - scoop + spill where id = g.id;
   update public.players set banked = banked + pend - spill + scoop, pending_base = 0, pending_since = now() where id = p.id;
   -- a shield saves your pot once: used up only if there is something in the pot to save
@@ -492,7 +515,9 @@ begin
   insert into public.events(group_id, kind, actor) select g.id, 'shielded', unnest(shielded);
   if scoop > 0 then insert into public.events(group_id, kind, actor, amount) values (g.id, 'scoop', p.id, round(scoop)); end if;
   return json_build_object('caught', false, 'amount', round(pend), 'banked', round(p.banked + pend - spill + scoop), 'broke_truce', broke, 'won_truce', won,
-                           'heat', h1, 'cool_secs', public._cool_secs(g), 'spill', round(spill), 'scoop', round(scoop), 'house_tray', round(g.house_tray - scoop + spill));
+                           'heat', h1, 'cool_secs', public._cool_secs(g), 'spill', round(spill), 'scoop', round(scoop), 'house_tray', round(g.house_tray - scoop + spill),
+                           'rang', rang, 'tilt_left', case when rang then public._tilt_secs(g)
+                                                           else round(greatest(0, coalesce(extract(epoch from p.tilt_until - now()), 0))::numeric, 1) end);
 end $$;
 
 -- ---------- finish a ball ----------
@@ -527,7 +552,9 @@ begin
     inv := jsonb_set(inv, array[k], to_jsonb(coalesce((inv ->> k)::int, 0) + v));
   end loop;
 
-  update public.players set banked = nb, pending_base = 0, pending_since = now(), can_fire = true, inventory = inv
+  -- playing the ball game cools you right off
+  update public.players set banked = nb, pending_base = 0, pending_since = now(), can_fire = true, inventory = inv,
+         heat = 0, heat_at = now(), tilt_until = null
    where id = p.id;
   update public.balls set status = 'solved', finished_at = now() where id = b.id;
   return json_build_object('banked', round(nb), 'used', round(used), 'leftover', round(leftover), 'inventory', inv);
@@ -563,7 +590,8 @@ begin
     update public.players set inventory = jsonb_set(inventory, array[p_mod], to_jsonb((inventory ->> p_mod)::int - 1)) where id = p.id;
   end if;
   -- gold pegs hit on the way down
-  update public.players set banked = banked + greatest(0, least(150, coalesce(p_bonus, 0))), can_fire = false where id = p.id;
+  -- board result: gold pegs add (up to 150), grey pegs take away (up to 300)
+  update public.players set banked = greatest(0, banked + greatest(-300, least(150, coalesce(p_bonus, 0)))), can_fire = false where id = p.id;
   foreach tid in array (select array(select distinct x from unnest(p_targets) x limit 2)) loop
     select * into t from public.players where id = tid and group_id = g.id;
     if not found then continue; end if;
@@ -685,8 +713,8 @@ begin
         select p.id into alt from public.players p where p.group_id = g.id
           and (p.immune_until is null or p.immune_until <= now())
           and not exists(select 1 from public.balls bl where bl.target = p.id and bl.status in ('waiting','playing'))
-          -- hot seat: players with 1.5+ heat are several times more likely to be picked
-          order by random() * case when public._heat(p, g) >= 1.5 then 0.25 else 1 end limit 1;
+          -- hot seat (or tilted): several times more likely to be picked
+          order by random() * case when public._hot(p, g) then 0.25 else 1 end limit 1;
         if alt is not null then perform public._target_ball(g, alt, null, null); end if;
       end if;
     end if;
@@ -703,7 +731,7 @@ begin
          snapshot_done = false, ended_notified = false where id = gid;
   perform public._apply_speed(gid);
   update public.players set banked = 0, final_banked = null, pending_base = 0, pending_since = now(),
-         can_fire = false, inventory = '{}'::jsonb, immune_until = null, streak = 0, ready = false, slot_spins = 0, icon_run = null, icon_run_n = 0, shields = 0, heat = 0, heat_at = null
+         can_fire = false, inventory = '{}'::jsonb, immune_until = null, streak = 0, ready = false, slot_spins = 0, icon_run = null, icon_run_n = 0, shields = 0, heat = 0, heat_at = null, tilt_until = null
    where group_id = gid;
   insert into public.events(group_id, kind) values (gid, 'ready');
 end $$;

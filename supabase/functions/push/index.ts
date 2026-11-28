@@ -1,6 +1,6 @@
-// Sends "you lost the game" style push notifications for new game events.
+// Sends "you blew it" style push notifications for new game events.
 // Called every minute by a database timer. Each player gets at most ONE notification per run,
-// summing up everything since the last one ("You lost the game 12 times"). Events older than
+// summing up everything since the last one ("You blew it 12 times"). Events older than
 // 15 minutes are dropped rather than sent late, and quiet hours hold everything until morning.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
@@ -82,10 +82,10 @@ Deno.serve(async (req) => {
       case "ended": title = "The round is over"; body = "Open Orb to see who won."; break;
       case "started": title = "The game has started"; body = "Now try to forget about it."; break;
       case "exploded": title = "Your orb went off!"; body = "You left it too long. It cost you points and bounced to someone else."; break;
-      case "caught": title = n > 1 ? `${n} players lost the game` : `${nameOf(last.actor)} has lost the game`;
+      case "caught": title = n > 1 ? `${n} players got caught` : `${nameOf(last.actor)} got caught`;
         body = (n > 1 ? "They cashed in with orbs waiting." : "They cashed in with an orb waiting.") + more; break;
       case "shielded": title = "Your shield held!"; body = (n > 1 ? `It saved your pot ${n} times.` : "Someone cashed in, but your shield saved your pot.") + more; break;
-      case "cashed": title = n > 1 ? `You lost the game ${n} times` : "You lost the game";
+      case "cashed": title = n > 1 ? `You blew it ${n} times` : "You blew it";
         body = (n > 1 ? "People keep cashing in. Gusts are hitting your pot." : "Someone cashed in. A gust hit your pot.") + more; break;
       case "truce": title = "TRUCE!"; body = "Nobody cash in until your pot reaches the truce number, or pay for it."; break;
       case "truce_broken": title = `${nameOf(last.actor)} broke the truce!`; body = "They cashed in early and got docked." + more; break;

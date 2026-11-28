@@ -75,8 +75,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 @keyframes cashGlow{50%{opacity:1}}
 .potbot .btns{justify-content:center}.potbot .btns button{font-size:14px;min-height:44px;background:#1e0a1ed9;border:1px solid #36e0ff88;border-radius:999px;color:#dff8ff;box-shadow:0 0 10px #36e0ff33,inset 0 0 8px #36e0ff22}
 .potgroup{color:#e9bfd9!important}.potbank{color:#ffe9b0}
-.toast{position:fixed;left:12px;right:12px;bottom:max(16px,env(safe-area-inset-bottom));background:#f3ead8;color:#1a1a1a;border-radius:18px;padding:12px 16px;box-shadow:0 8px 30px #0008;transform:translateY(160%);transition:transform .35s ease;z-index:5;font-size:15px;text-align:left}
-.toast.show{transform:none}.toast b{display:block;font-size:13px;color:#6b5a3a}
+.toast{position:fixed;left:14px;right:14px;bottom:max(18px,env(safe-area-inset-bottom));background:radial-gradient(120% 140% at 50% 0%,#4a1030f2,#1e0614f2 70%);color:#f3e6ff;border:2px solid #e8b04a;border-radius:18px;padding:12px 16px 13px;box-shadow:0 0 0 3px #4a2406,0 0 22px #ff4fa355,0 10px 30px #000a;transform:translateY(170%);transition:transform .35s cubic-bezier(.2,1.3,.4,1);z-index:5;font-size:15px;text-align:center}
+.toast.show{transform:none}.toast b{display:block;font:400 15px/1.25 Bungee,Rubik,sans-serif;letter-spacing:.5px;color:#ffd166;text-shadow:0 0 10px #ffb43a88;margin-bottom:2px}
 .online .proto{display:none!important}
 body.lab .proto{display:revert!important}body.lab #windbtn{display:none!important}
 #labbar{position:fixed;right:0;top:42%;z-index:9}
@@ -599,7 +599,8 @@ cv.addEventListener('pointerup',e=>{
 cv.addEventListener('pointercancel',()=>pts=null);
 
 function winBall(){
-done=true;const tt=(performance.now()-t0)/1000;
+done=true;heatSet(0);HEAT.tiltUntil=0; // the ball game cools you right off
+const tt=(performance.now()-t0)/1000;
         if(potRun&&potRun.online){finishOnline(tt)}
         else if(potRun){const r=potLive();pot.bank=Math.round(r.bank+r.pend);pot.pend=0;potClear('none');savePot();finalScore=pot.bank;potRun=null;
           $('wtime').textContent='Banked '+pot.bank;$('wstats').textContent=tt.toFixed(1)+'s · the ball cost you '+Math.round(r.used)+' · bonus +'+bonus+' · '+Math.round(r.pend)+' of your pot survived and was banked';}
@@ -696,32 +697,64 @@ function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random
    Dome top of random height, roundness and lean; launch lane with a plunger down the right; a flipper at the
    end of the run on the left; diamonds, pop bumpers and chunky pegs placed so nothing can trap the ball. */
 function buildBoard(nl){
-  const g=pg(),L=10+Math.random()*10,RO=W-8,laneW=2*RB+12,sep=RO-laneW-4,top=Math.max(64,H*0.07)+Math.random()*24;
+  const g=pg(),L=10+Math.random()*10,RO=W-8,laneW=2*RB+18,sep=RO-laneW-4,top=Math.max(64,H*0.07)+Math.random()*24;
   const ah=Math.min(H*0.3,W*(0.32+Math.random()*0.25)),base=top+ah,pw=1.5+Math.random()*1.4,skew=(Math.random()-.5)*0.7;
   const arch=[],N=40;
   for(let i=0;i<=N;i++){const u=1-2*i/N,us=Math.max(-1,Math.min(1,u+skew*(1-u*u)*0.5)),k=Math.pow(Math.max(0,1-Math.pow(Math.abs(us),pw)),1/pw);
     arch.push([L+(RO-L)*(u+1)/2,base-ah*k])}
   const archY=x=>{for(let i=0;i<arch.length-1;i++){const[a,b]=arch[i],[c,d]=arch[i+1];if((x<=a&&x>=c)||(x>=a&&x<=c)){const t=(x-a)/((c-a)||1);return b+(d-b)*t}}return base};
-  const sepTop=base+10+Math.random()*30,fl={px:L+7,py:base+34+Math.random()*60,len:54,rest:0.5,up:-0.55,a:0.5,w:0,t:-9};
+  const sepTop=base+10+Math.random()*30,playTop=base-ah*0.35,playBot=g.laneTop-40,PH=playBot-playTop;
+  // two flippers: one at the end of the launch run (top left), one lower on the right wall
+  const flips=[{px:L+7,py:base+34+Math.random()*50,len:62,rest:0.5,up:-0.55,a:0.5,w:0,t:-9,side:0},
+               {px:sep-7,py:playTop+PH*(0.55+Math.random()*0.15),len:62,rest:Math.PI-0.5,up:Math.PI+0.55,a:Math.PI-0.5,w:0,t:-9,side:1}];
   const walls=[];const seg=(ax,ay,bx,by,e)=>walls.push({ax,ay,bx,by,e});
   seg(L,g.floor+4,L,base,0.5);
   for(let i=arch.length-1;i>0;i--)seg(arch[i][0],arch[i][1],arch[i-1][0],arch[i-1][1],0.15);
-  seg(RO,base,RO,g.floor+80,0.4);seg(sep,sepTop,sep,g.floor+4,0.5);
+  seg(RO,base,RO,g.floor+90,0.4);seg(sep,sepTop,sep,g.floor+4,0.5);
   const lw=(sep-L)/nl,dividers=[];for(let k=1;k<nl;k++)dividers.push(L+k*lw);
-  // contents
-  const okAt=(x,y,m)=>x>L+m&&x<sep-m&&y<g.laneTop-34-m*0.3&&y>archY(x)+m&&Math.hypot(x-fl.px-30,y-fl.py-10)>70+m*0.3;
-  const bumpers=[],diamonds=[],pins=[];
-  const far=(x,y,d)=>bumpers.every(b=>Math.hypot(b.x-x,b.y-y)>b.r+d)&&diamonds.every(q=>Math.hypot(q.x-x,q.y-y)>q.hh+d)&&pins.every(p=>Math.hypot(p.x-x,p.y-y)>d);
-  const nb=2+Math.floor(Math.random()*2);for(let k=0;k<300&&bumpers.length<nb;k++){const r=16+Math.random()*4,x=L+Math.random()*(sep-L),y=base-ah*0.3+Math.random()*(g.laneTop-base);
-    if(okAt(x,y,r+34)&&far(x,y,r+60))bumpers.push({x,y,r,hit:-9})}
-  const nd=4+Math.floor(Math.random()*5);for(let k=0;k<400&&diamonds.length<nd;k++){const hw=8+Math.random()*4,hh=17+Math.random()*7,x=L+Math.random()*(sep-L),y=base-ah*0.3+Math.random()*(g.laneTop-base);
-    if(okAt(x,y,hh+26)&&far(x,y,hh+34)){const rot=(Math.random()-.5)*0.7,pts=[[0,-hh],[hw,0],[0,hh],[-hw,0]].map(([a,b])=>[x+a*Math.cos(rot)-b*Math.sin(rot),y+a*Math.sin(rot)+b*Math.cos(rot)]);diamonds.push({x,y,hw,hh,rot,pts})}}
-  const addPeg=(x,y)=>{if(okAt(x,y,RP+20)&&far(x,y,29))pins.push({x,y,t:'n',hit:0})};
-  for(let a=0;a<1+Math.floor(Math.random()*2);a++){const cx=L+(sep-L)*(0.25+Math.random()*0.5),cy=base+(g.laneTop-base)*(0.2+Math.random()*0.6),R=50+Math.random()*60,a0=Math.random()*6,span=1.5+Math.random()*2.5;
-    for(let t=0;t<span;t+=31/R)addPeg(cx+Math.cos(a0+t)*R,cy+Math.sin(a0+t)*R*0.8)}
-  for(let k=0;k<900&&pins.length<48;k++)addPeg(L+Math.random()*(sep-L),top+Math.random()*(g.laneTop-top));
+  // everything placed is remembered as circles, so later pieces keep a clear gap (nothing can trap the ball)
+  const occ=[];flips.forEach(F=>{for(let t=0;t<=1;t+=0.25)occ.push({x:F.px+Math.cos(F.rest)*F.len*t,y:F.py+Math.sin(F.rest)*F.len*t,r:34})});
+  const inside=(x,y,m)=>x>L+m&&x<sep-m&&y<playBot&&y>archY(x)+m;
+  const free=(x,y,r)=>occ.every(o=>Math.hypot(o.x-x,o.y-y)>o.r+r);
+  const bumpers=[],diamonds=[],pins=[],rails=[],slings=[];
+  const addBumper=(x,y,r)=>{if(inside(x,y,r+28)&&free(x,y,r+24)){bumpers.push({x,y,r,hit:-9});occ.push({x,y,r:r+6});return true}return false};
+  const addDiamond=(x,y,rot)=>{const hw=8+Math.random()*3,hh=17+Math.random()*5;if(!inside(x,y,hh+18)||!free(x,y,hh+14))return false;
+    const pts=[[0,-hh],[hw,0],[0,hh],[-hw,0]].map(([a,b])=>[x+a*Math.cos(rot)-b*Math.sin(rot),y+a*Math.sin(rot)+b*Math.cos(rot)]);diamonds.push({x,y,hw,hh,rot,pts});occ.push({x,y,r:hh*0.8});return true};
+  const addPeg=(x,y)=>{if(inside(x,y,RP+16)&&free(x,y,RP+14)){pins.push({x,y,t:'n',hit:0});occ.push({x,y,r:RP+2});return true}return false};
+  const R=(a,b)=>a+Math.random()*(b-a),cx0=(L+sep)/2,bw=sep-L;
+  // ---- top: one centrepiece under the dome ----
+  const topY=playTop+PH*R(0.12,0.22),tx=cx0+R(-0.15,0.15)*bw,pick=Math.floor(Math.random()*3);
+  if(pick===0){const s=R(62,76);addBumper(tx,topY,17);addBumper(tx-s/2,topY+s*0.85,17);addBumper(tx+s/2,topY+s*0.85,17)}         // bumper triangle
+  else if(pick===1){addBumper(tx,topY+20,19);for(let k=0;k<12;k++){const a=k/12*Math.PI*2;addPeg(tx+Math.cos(a)*54,topY+20+Math.sin(a)*46)}} // orbit
+  else{const n=5,span=R(0.9,1.5);for(let k=0;k<n;k++){const a=-Math.PI/2-span/2+span*k/(n-1);addDiamond(tx+Math.cos(a)*80,topY+50+Math.sin(a)*60,a+Math.PI/2)}} // diamond fan
+  // ---- middle: at least one ramp off a wall, then lines, chevrons and arcs ----
+  const ramps=1+(Math.random()<0.5?1:0),sides=shuffle([0,1]);
+  for(let k=0;k<ramps;k++){const side=sides[k%2],y=playTop+PH*R(0.35,0.6),ang=R(0.38,0.6),len=R(bw*0.28,bw*0.4),
+      x0=side?sep:L,x1=side?sep-Math.cos(ang)*len:L+Math.cos(ang)*len,y1=y+Math.sin(ang)*len;
+    if(flips.some(F=>Math.abs(F.py-(y+y1)/2)<70&&F.side===side))continue;
+    let ok=true;for(let t=0;t<=1;t+=0.1){const x=x0+(x1-x0)*t,yy=y+(y1-y)*t;if(t>0.15&&!free(x,yy,20))ok=false}if(!ok)continue;
+    rails.push({ax:x0,ay:y,bx:x1,by:y1});for(let t=0;t<=1;t+=0.1)occ.push({x:x0+(x1-x0)*t,y:y+(y1-y)*t,r:12});
+    // a short row of pegs underneath the ramp's drop-off
+    for(let q=0;q<4;q++)addPeg(x1+(side?-1:1)*(q*28-14),y1+40+q*6)}
+  const shapes=shuffle(['line','chevron','arc','diag','gems']);
+  for(const sh of shapes.slice(0,3)){const cx=cx0+R(-0.25,0.25)*bw,cy=playTop+PH*R(0.3,0.8);
+    if(sh==='line'){for(let x=L+30;x<sep-30;x+=31)addPeg(x,cy)}
+    else if(sh==='chevron'){const d=Math.random()<.5?1:-1;for(let k=-4;k<=4;k++)addPeg(cx+k*28,cy+d*Math.abs(k)*14)}
+    else if(sh==='arc'){const r=R(70,110);for(let a=0.3;a<Math.PI-0.3;a+=29/r)addPeg(cx+Math.cos(a)*r,cy-r*0.5+Math.sin(a)*r*0.6)}
+    else if(sh==='diag'){const s=Math.random()<.5?1:-1;for(let k=0;k<8;k++)addPeg(cx+s*(k-3.5)*26,cy+(k-3.5)*20)}
+    else{for(let k=0;k<3;k++)addDiamond(cx+(k-1)*58,cy+(k%2)*24,R(-0.3,0.3))}}
+  // ---- bottom: a pair of slingshots above the drop zones ----
+  {const y0=g.laneTop-150,hgt=70,dep=40;
+   for(const side of [0,1]){const wx=side?sep:L,s=side?-1:1,A=[wx+s*4,y0],B=[wx+s*4,y0+hgt],C=[wx+s*dep,y0+hgt];
+     if(flips.some(F=>F.side===side&&Math.abs(F.py-(y0+hgt/2))<80))continue;
+     slings.push({pts:[A,B,C],nx:side?-0.87:0.87,ny:-0.5,hit:-9});for(let t=0;t<=1;t+=0.25)occ.push({x:A[0]+(C[0]-A[0])*t,y:A[1]+(C[1]-A[1])*t,r:20})}}
+  // ---- a couple more bumpers and some loose clusters to fill gaps ----
+  for(let k=0;k<200&&bumpers.length<3;k++)addBumper(R(L,sep),playTop+PH*R(0.25,0.85),R(15,19));
+  for(let k=0;k<600&&pins.length<44;k++){const x=R(L,sep),y=R(playTop,playBot);if(addPeg(x,y)){addPeg(x+27,y+8);if(Math.random()<.5)addPeg(x-27,y+8)}}
+  // peg types: 3 gold (+50), maybe 1 split, a quarter grey (-10 each)
   const sh=shuffle(pins.slice());sh.slice(0,3).forEach(p=>p.t='gold');if(sh[3]&&Math.random()<.8)sh[3].t='split';
-  return{L,RO,sep,sepTop,top,base,ah,arch,archY,walls,lw,dividers,fl,bumpers,diamonds,pins,plX:(sep+RO)/2,plTop:g.floor-12,id:Math.random()};
+  sh.slice(4,4+Math.round(pins.length*0.25)).forEach(p=>p.t='grey');
+  return{L,RO,sep,sepTop,top,base,ah,arch,archY,walls,lw,dividers,flips,fl:flips[0],bumpers,diamonds,pins,rails,slings,plX:(sep+RO)/2,plTop:g.floor-54,id:Math.random()};
 }
 function openPeg(mod){
   mode='peg';$('win').classList.remove('show');$('potui').classList.remove('show');document.querySelector('.hud').style.display='none';$('help').style.opacity=0;
@@ -736,7 +769,7 @@ function pegDown(x,y){
   if(!peg||peg.result)return;const B=peg.B,g=pg();
   // while the ball waits, a drag down anywhere pulls the plunger (the knob is too near the bottom edge to grab)
   if(onPlunger()){peg.pull={y0:y,f:0,max:Math.max(70,Math.min(150,H-y-14))};return}
-  if(peg.balls.some(b=>b.inPlay&&!b.done))pegFlip();
+  if(peg.balls.some(b=>b.inPlay&&!b.done))pegFlip(x<W/2?0:1);
 }
 function pegMove(x,y){if(peg&&peg.pull&&peg.pull.y0!=null)peg.pull.f=Math.max(0,Math.min(1,(y-peg.pull.y0)/(peg.pull.max||PULLMAX)))}
 function pegUp(){
@@ -746,7 +779,7 @@ function pegUp(){
   peg.launches++;thwackLaunch(f);if(f>0.92){shake=0.15;navigator.vibrate&&navigator.vibrate(40)}
 }
 function pegAutoLaunch(f){if(!peg||!onPlunger())return;peg.pull={f};pegUp()}
-function pegFlip(){const F=peg.B.fl,now=performance.now()/1000;if(now-F.t<0.22)return;F.t=now;flipSound()}
+function pegFlip(side){const F=peg.B.flips[side],now=performance.now()/1000;if(!F||now-F.t<0.22)return;F.t=now;flipSound()}
 function thwackLaunch(f){noiseBurst(0.15,600+f*1400,200,0.25+f*0.2)}
 function flipSound(){if(!ac)return;try{const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.setValueAtTime(220,t);o.frequency.exponentialRampToValueAtTime(110,t+0.06);
   g.gain.setValueAtTime(0.06,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.08);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+0.09)}catch(e){}}
@@ -763,13 +796,13 @@ function hitSeg(b,ax,ay,bx,by,r,e,vx,vy){
 }
 function pegStep(dt){
   if(!peg)return;
-  const g=pg(),B=peg.B,nl=peg.slots.length,now=performance.now()/1000,SUB=8,h=dt/SUB,F=B.fl;
+  const g=pg(),B=peg.B,nl=peg.slots.length,now=performance.now()/1000,SUB=8,h=dt/SUB;
   for(const f of peg.floats){f.age+=dt;f.y-=30*dt}peg.floats=peg.floats.filter(f=>f.age<1.2);
   peg.pins=peg.pins.filter(p=>!p.hit||now-p.hit<0.3);
   // flipper: snaps up when tapped, falls back after a moment
-  const tgt=now-F.t<0.16?F.up:F.rest,olda=F.a;F.a+=(tgt-F.a)*Math.min(1,dt*(tgt===F.up?40:14));F.w=(F.a-olda)/Math.max(dt,1e-3);
+  for(const F of B.flips){const tgt=now-F.t<0.16?F.up:F.rest,olda=F.a;F.a+=(tgt-F.a)*Math.min(1,dt*(tgt===F.up?40:14));F.w=(F.a-olda)/Math.max(dt,1e-3)}
   if(peg.result)return;
-  const born=[],tipX=()=>F.px+Math.cos(F.a)*F.len,tipY=()=>F.py+Math.sin(F.a)*F.len;
+  const born=[];
   for(const b of peg.balls){
     if(b.done)continue;
     if(b.onPl){b.x=B.plX;b.y=B.plTop+(peg.pull?peg.pull.f*40:0)-RB;b.vx=b.vy=0;continue}
@@ -778,9 +811,13 @@ function pegStep(dt){
       for(const w of B.walls)hitSeg(b,w.ax,w.ay,w.bx,w.by,3,w.e);
       if(b.inPlay)hitSeg(b,B.sep,B.sepTop,B.RO,B.sepTop,2,0.3); // one-way gate over the launch lane
       for(const x of B.dividers)hitSeg(b,x,g.laneTop,x,g.floor,4,0.5);
-      // flipper: the contact point moves with the paddle
-      {const tx=tipX(),ty=tipY(),dx=tx-F.px,dy=ty-F.py,l2=dx*dx+dy*dy,t=Math.max(0,Math.min(1,((b.x-F.px)*dx+(b.y-F.py)*dy)/l2)),rx=dx*t,ry=dy*t;
-        if(hitSeg(b,F.px,F.py,tx,ty,5,0.35,-ry*F.w,rx*F.w)&&Math.abs(F.w)>2)ping(330)}
+      // flippers: the contact point moves with the paddle
+      for(const F of B.flips){const tx=F.px+Math.cos(F.a)*F.len,ty=F.py+Math.sin(F.a)*F.len,dx=tx-F.px,dy=ty-F.py,l2=dx*dx+dy*dy,t=Math.max(0,Math.min(1,((b.x-F.px)*dx+(b.y-F.py)*dy)/l2)),rx=dx*t,ry=dy*t;
+        if(hitSeg(b,F.px,F.py,tx,ty,6,0.35,-ry*F.w,rx*F.w)&&Math.abs(F.w)>2)ping(330)}
+      // ramps: gold rails the ball rolls along
+      for(const r of B.rails)hitSeg(b,r.ax,r.ay,r.bx,r.by,4,0.2);
+      // slingshots: the inner face kicks the ball away
+      for(const q of B.slings)for(let k=0;k<3;k++){const[a,c]=q.pts[k],[d,e2]=q.pts[(k+1)%3];if(hitSeg(b,a,c,d,e2,2,0.4)&&k===2&&now-q.hit>0.12){q.hit=now;b.vx+=q.nx*420;b.vy+=q.ny*420;bumpSound()}}
       for(const q of B.diamonds)for(let k=0;k<4;k++){const[a,c]=q.pts[k],[d,e2]=q.pts[(k+1)%4];if(hitSeg(b,a,c,d,e2,1.5,0.8)&&now-(q.hit||0)>0.1){q.hit=now;ping(1200+Math.random()*300)}}
       for(const u of B.bumpers){const dx=b.x-u.x,dy=b.y-u.y,d=Math.hypot(dx,dy);
         if(d<RB+u.r&&d>0){const nx=dx/d,ny=dy/d;b.x=u.x+nx*(RB+u.r);b.y=u.y+ny*(RB+u.r);const vn=b.vx*nx+b.vy*ny;b.vx+=(560-vn)*nx;b.vy+=(560-vn)*ny;
@@ -789,13 +826,14 @@ function pegStep(dt){
         if(d<RB+RP&&d>0){const nx=dx/d,ny=dy/d;b.x=p.x+nx*(RB+RP);b.y=p.y+ny*(RB+RP);const vn=b.vx*nx+b.vy*ny;
           if(vn<0){b.vx-=1.7*vn*nx;b.vy-=1.7*vn*ny;b.vx+=-ny*(Math.random()-.5)*30;b.vy+=nx*(Math.random()-.5)*30}
           p.hit=now;
-          if(p.t==='gold'){peg.pts+=50;peg.floats.push({x:p.x,y:p.y-12,t:'+50',c:'#ffd166',age:0});ping(1568);navigator.vibrate&&navigator.vibrate(25)}
+          if(p.t==='grey'){peg.pts-=10;peg.grey=(peg.grey||0)+10;peg.floats.push({x:p.x,y:p.y-12,t:'-10',c:'#c8ced6',age:0});ping(220)}
+          else if(p.t==='gold'){peg.pts+=50;peg.gold=(peg.gold||0)+50;peg.floats.push({x:p.x,y:p.y-12,t:'+50',c:'#ffd166',age:0});ping(1568);navigator.vibrate&&navigator.vibrate(25)}
           else if(p.t==='split'){peg.floats.push({x:p.x,y:p.y-12,t:'SPLIT!',c:'#c9a7ff',age:0});ping(523);
             if(peg.balls.length+born.length<3)born.push({x:b.x,y:b.y,vx:-b.vx-40*Math.sign(b.vx||1),vy:b.vy,done:false,still:0,inPlay:true,trail:[]})}
           else ping(700+Math.random()*900)}}
       const sp=Math.hypot(b.vx,b.vy);if(sp>2000){b.vx*=2000/sp;b.vy*=2000/sp}
       // leaving the lane puts the ball in play; dropping back down the lane puts it back on the plunger
-      if(!b.inPlay&&b.x<B.sep-RB){b.inPlay=true;if(!peg.dropped){peg.dropped=true;$('pegui').innerHTML='<p>Tap anywhere to flip'+(peg.mod?' · carrying '+MODS[peg.mod].n:'')+'</p>'}}
+      if(!b.inPlay&&b.x<B.sep-RB){b.inPlay=true;if(!peg.dropped){peg.dropped=true;for(const F of B.flips){F.t=now;setTimeout(()=>{if(peg&&peg.B===B)F.t=performance.now()/1000},320)}$('pegui').innerHTML='<p>Tap left or right to <b>flip</b>'+(peg.mod?' · carrying '+MODS[peg.mod].n:'')+'</p>'}}
       if(!b.inPlay&&b.x>B.sep&&b.vy>0&&b.y>=B.plTop-RB){b.onPl=true;b.y=B.plTop-RB;b.vx=b.vy=0;break}
       if(b.inPlay&&b.y>g.floor-RB){b.y=g.floor-RB;b.vy=-Math.abs(b.vy)*0.3;b.vx*=0.9;
         if(b.y>g.laneTop){b.done=true;b.lane=Math.max(0,Math.min(nl-1,Math.floor((b.x-B.L)/B.lw)))}}
@@ -816,9 +854,9 @@ function finish(){
   const bf=who.includes(0),names=who.map(w=>w===0?'You':NAMES[w]);
   pops.push({t:bf?'BACKFIRE!':who.length>1?'DOUBLE TROUBLE':"YOU'RE IT",col:bf?'#ff6b57':'#ffd166',c:names.join(' + '),sub:peg.mod?'Carrying '+MODS[peg.mod].n:'',age:0});
   navigator.vibrate&&navigator.vibrate(bf?[200,80,200]:[40,40,140]);popSound();
-  bonus+=peg.pts;pot.bank+=peg.pts;savePot();
+  bonus+=peg.pts;pot.bank=Math.max(0,pot.bank+peg.pts);savePot();
   const m=peg.mod?[peg.mod]:[];
-  $('pegui').innerHTML=`<p><b>${names.join(' and ')}</b> ${who.length>1?'are':'is'} nominated${peg.mod?' with '+MODS[peg.mod].n:''}.${peg.pts?' Gold pegs: +'+peg.pts+' for you.':''}</p>
+  $('pegui').innerHTML=`<p><b>${names.join(' and ')}</b> ${who.length>1?'are':'is'} nominated${peg.mod?' with '+MODS[peg.mod].n:''}.${peg.gold?' Gold pegs +'+peg.gold+'.':''}${peg.grey?' Grey pegs -'+peg.grey+'.':''}</p>
     <div class="btns">${who.map((w,i)=>`<button data-play="${i}">${w===0?'Play your own puzzle':'Play '+NAMES[w]+"'s puzzle"}</button>`).join('')}<button id="pgAgain">Drop again</button><button id="pgPot">Back to your pot</button></div>`;
   $('pegui').querySelectorAll('[data-play]').forEach(btn=>btn.onclick=()=>{newPuzzle(m);if(m.length)flash(MODS[m[0]].n)});
   $('pgAgain').onclick=()=>openPeg(peg.mod);
@@ -833,7 +871,7 @@ function pegSprites(){
     x.fillStyle='#00000066';x.beginPath();x.arc(m+1,m+1.6,RP,0,7);x.fill();
     const g=x.createRadialGradient(m-RP*0.35,m-RP*0.4,RP*0.1,m,m,RP);g.addColorStop(0,c0);g.addColorStop(0.45,c1);g.addColorStop(1,c2);x.fillStyle=g;x.beginPath();x.arc(m,m,RP,0,7);x.fill();
     x.strokeStyle='#ffffff55';x.lineWidth=1;x.stroke();x.fillStyle='#ffffffcc';x.beginPath();x.ellipse(m-RP*0.32,m-RP*0.4,RP*0.32,RP*0.18,-0.6,0,7);x.fill();return c};
-  PEGART.spr={n:mk('#f2fdff','#36c9ff','#0b4a7a','#36c9ff'),gold:mk('#fff9dc','#ffd166','#9a5c0c','#ffd166'),split:mk('#f6eaff','#b44fff','#3e1270','#c98fff'),flash:mk('#ffffff','#ffffff','#ffd6ec','#ffffff')};PEGART.sprDPR=DPR;return PEGART.spr;
+  PEGART.spr={n:mk('#f2fdff','#36c9ff','#0b4a7a','#36c9ff'),gold:mk('#fff9dc','#ffd166','#9a5c0c','#ffd166'),split:mk('#f6eaff','#b44fff','#3e1270','#c98fff'),grey:mk('#ffffff','#a8b0ba','#3a4048',null),flash:mk('#ffffff','#ffffff','#ffd6ec','#ffffff')};PEGART.sprDPR=DPR;return PEGART.spr;
 }
 function pegBuildArt(){
   const B=peg.B,g=pg();vegSprites();
@@ -874,6 +912,17 @@ function pegBuildArt(){
     x.fillStyle='#c8102e';x.beginPath();x.arc(u.x,u.y,u.r*0.86,0,7);x.fill();
     const cg=x.createRadialGradient(u.x-u.r*0.2,u.y-u.r*0.25,1,u.x,u.y,u.r*0.62);cg.addColorStop(0,'#ffffff');cg.addColorStop(1,'#f3d6e0');x.fillStyle=cg;x.beginPath();x.arc(u.x,u.y,u.r*0.62,0,7);x.fill();
     x.fillStyle='#c8102e';x.beginPath();for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,rr=k%2?u.r*0.2:u.r*0.46;x.lineTo(u.x+Math.cos(a)*rr,u.y+Math.sin(a)*rr)}x.closePath();x.fill()}
+  // ramps: chrome-gold rails
+  for(const r of B.rails){x.lineCap='round';x.strokeStyle='#00000088';x.lineWidth=11;x.beginPath();x.moveTo(r.ax+2,r.ay+3);x.lineTo(r.bx+2,r.by+3);x.stroke();
+    const gr=x.createLinearGradient(r.ax,r.ay-5,r.ax,r.ay+5);gr.addColorStop(0,'#fff1c0');gr.addColorStop(.5,'#c8902e');gr.addColorStop(1,'#7a4a10');x.strokeStyle=gr;x.lineWidth=8;x.beginPath();x.moveTo(r.ax,r.ay);x.lineTo(r.bx,r.by);x.stroke();
+    x.strokeStyle='#fffbe8aa';x.lineWidth=1.5;x.beginPath();x.moveTo(r.ax,r.ay-2.5);x.lineTo(r.bx,r.by-2.5);x.stroke();x.fillStyle='#ffe9a8';x.beginPath();x.arc(r.bx,r.by,4.5,0,7);x.fill()}
+  // slingshots: white plastic with a red rubber kicker face
+  for(const q of B.slings){const[A,Bp,C]=q.pts;x.fillStyle='#00000066';x.beginPath();x.moveTo(A[0]+2,A[1]+3);x.lineTo(Bp[0]+2,Bp[1]+3);x.lineTo(C[0]+2,C[1]+3);x.closePath();x.fill();
+    const gr=x.createLinearGradient(A[0],A[1],C[0],C[1]);gr.addColorStop(0,'#ffffff');gr.addColorStop(1,'#d6c8d0');x.fillStyle=gr;x.beginPath();x.moveTo(A[0],A[1]);x.lineTo(Bp[0],Bp[1]);x.lineTo(C[0],C[1]);x.closePath();x.fill();
+    x.strokeStyle='#c8102e';x.lineWidth=5;x.lineCap='round';x.beginPath();x.moveTo(C[0],C[1]);x.lineTo(A[0],A[1]);x.stroke()}
+  // flipper wells: a painted arc showing the paddle's swing, labelled
+  for(const F of B.flips){x.strokeStyle='#ffd16677';x.lineWidth=1.5;x.setLineDash([3,5]);x.beginPath();x.arc(F.px,F.py,F.len+8,Math.min(F.rest,F.up),Math.max(F.rest,F.up));x.stroke();x.setLineDash([]);
+    x.font='400 9px Bungee,Rubik,sans-serif';x.fillStyle='#ffd166aa';x.textAlign=F.side?'right':'left';x.textBaseline='top';x.fillText('FLIPPER',F.px+(F.side?-6:6),F.py+Math.sin(F.rest)*F.len+8)}
   PEGART.c=c;
   // neon: pink tube just inside the dome, glow baked in
   {const[n,y]=vegCanvas(W,H);y.lineCap='round';y.lineJoin='round';
@@ -900,28 +949,35 @@ function pegDraw(){
   for(const p of peg.pins){if(p.hit){const k=(now-p.hit)/0.3,s=ps*(1+k*0.9);ctx.globalAlpha=Math.max(0,1-k);ctx.drawImage(k<0.35?SP.flash:SP[p.t]||SP.n,p.x-s/2,p.y-s/2,s,s);ctx.globalAlpha=1}
     else{const s=p.t==='gold'?ps*(1+0.06*Math.sin(now*5)):ps;ctx.drawImage(SP[p.t]||SP.n,p.x-s/2,p.y-s/2,s,s)}}
   // flipper: white paddle with red rubber, chrome pivot
-  {ctx.save();ctx.translate(F.px,F.py);ctx.rotate(F.a);ctx.lineCap='round';
-   ctx.strokeStyle='#c8102e';ctx.lineWidth=12;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(F.len,0);ctx.stroke();
-   const gr=ctx.createLinearGradient(0,-5,0,5);gr.addColorStop(0,'#ffffff');gr.addColorStop(1,'#d6c8d0');ctx.strokeStyle=gr;ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(F.len,0);ctx.stroke();
-   ctx.fillStyle='#ffe9a8';ctx.beginPath();ctx.arc(0,0,4,0,7);ctx.fill();ctx.restore();
-   if(peg.balls.some(b=>b.inPlay&&!b.done&&Math.hypot(b.x-F.px,b.y-F.py)<110)&&!peg.result){ctx.globalAlpha=0.5+0.5*Math.sin(now*10);ctx.font='400 11px Bungee,Rubik,sans-serif';ctx.textAlign='left';ctx.textBaseline='bottom';
-     ctx.fillStyle='#ffd166';ctx.fillText('TAP!',F.px+8,F.py-8);ctx.globalAlpha=1}}
+  for(const F of B.flips){const near=!peg.result&&peg.balls.some(b=>b.inPlay&&!b.done&&Math.hypot(b.x-F.px,b.y-F.py)<130);
+   ctx.save();ctx.translate(F.px,F.py);ctx.rotate(F.a);ctx.lineCap='round';
+   if(near){ctx.strokeStyle='rgba(255,209,102,'+(0.35+0.3*Math.sin(now*12))+')';ctx.lineWidth=22;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(F.len,0);ctx.stroke()}
+   ctx.strokeStyle='#c8102e';ctx.lineWidth=15;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(F.len,0);ctx.stroke();
+   const gr=ctx.createLinearGradient(0,-6,0,6);gr.addColorStop(0,'#ffffff');gr.addColorStop(1,'#d6c8d0');ctx.strokeStyle=gr;ctx.lineWidth=10;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(F.len,0);ctx.stroke();
+   ctx.fillStyle='#ffe9a8';ctx.beginPath();ctx.arc(0,0,5,0,7);ctx.fill();ctx.restore();
+   if(near){ctx.globalAlpha=0.6+0.4*Math.sin(now*10);ctx.font='400 13px Bungee,Rubik,sans-serif';ctx.textAlign=F.side?'right':'left';ctx.textBaseline='bottom';ctx.lineWidth=3;ctx.strokeStyle='#1a0614';
+     const tx=F.px+(F.side?-10:10);ctx.strokeText('TAP!',tx,F.py-10);ctx.fillStyle='#ffd166';ctx.fillText('TAP!',tx,F.py-10);ctx.globalAlpha=1}}
+  for(const q of B.slings){const k=(now-q.hit)/0.2;if(k<1){const[A,,C]=q.pts;ctx.globalAlpha=1-k;ctx.strokeStyle='#ffd166';ctx.lineWidth=8;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(C[0],C[1]);ctx.lineTo(A[0],A[1]);ctx.stroke();ctx.globalAlpha=1}}
   // plunger: chrome rod, spring, red knob; pulls down with your finger
-  {const f=peg.pull?peg.pull.f:0,tip=B.plTop+f*40,knob=g.floor+46+f*40,x=B.plX;
-   ctx.fillStyle='#e8e0d6';ctx.fillRect(x-5,tip,10,5);
-   ctx.strokeStyle='#cfd8e0';ctx.lineWidth=2;ctx.beginPath();const coils=9;for(let k=0;k<=coils*2;k++){const y=tip+5+(knob-14-tip-5)*k/(coils*2);ctx.lineTo(x+(k%2?6:-6),y)}ctx.stroke();
-   ctx.fillStyle='#9aa4ae';ctx.fillRect(x-1.5,tip+5,3,knob-tip-10);
-   const kg=ctx.createRadialGradient(x-3,knob-3,1,x,knob,9);kg.addColorStop(0,'#ff8a8a');kg.addColorStop(1,'#8a0a1e');ctx.fillStyle=kg;ctx.beginPath();ctx.arc(x,knob,9,0,7);ctx.fill();
-   if(onPlunger()&&!peg.pull){const by=knob+18+Math.sin(now*5)*3;ctx.fillStyle='#ffd166';ctx.font='400 10px Bungee,Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText('PULL',x-2,by);
-     ctx.beginPath();ctx.moveTo(x,by+20);ctx.lineTo(x-5,by+13);ctx.lineTo(x+5,by+13);ctx.closePath();ctx.fill()}
-   if(peg.pull){ctx.fillStyle=f>0.9?'#ff6b57':'#ffd166';ctx.font='400 11px Bungee,Rubik,sans-serif';ctx.textAlign='right';ctx.textBaseline='middle';ctx.fillText(Math.round(f*100)+'%',B.sep-8,knob)}}
+  // the plunger: a long chrome rod, a big spring, and a fat red knob with a chrome collar; pulls down with your drag
+  {const f=peg.pull?peg.pull.f:0,tip=B.plTop+f*44,knob=H-34+f*20,x=B.plX;
+   ctx.fillStyle='#f2ece6';rrect(ctx,x-9,tip,18,7,3);ctx.fill();
+   const rod=ctx.createLinearGradient(x-4,0,x+4,0);rod.addColorStop(0,'#6a737c');rod.addColorStop(.5,'#f4f8fb');rod.addColorStop(1,'#6a737c');ctx.fillStyle=rod;ctx.fillRect(x-3,tip+7,6,knob-tip-14);
+   ctx.strokeStyle='#dfe6ec';ctx.lineWidth=2.5;ctx.beginPath();const coils=12,sy=tip+8,ey=Math.min(knob-22,B.plTop+70+f*20);for(let k=0;k<=coils*2;k++){const y=sy+(ey-sy)*k/(coils*2);ctx.lineTo(x+(k%2?9:-9),y)}ctx.stroke();
+   const col=ctx.createLinearGradient(x-11,0,x+11,0);col.addColorStop(0,'#7a8590');col.addColorStop(.5,'#ffffff');col.addColorStop(1,'#7a8590');ctx.fillStyle=col;rrect(ctx,x-11,knob-22,22,8,3);ctx.fill();
+   const kg=ctx.createRadialGradient(x-4,knob-5,2,x,knob,15);kg.addColorStop(0,'#ffb0b0');kg.addColorStop(.5,'#e0182e');kg.addColorStop(1,'#6a0614');ctx.fillStyle=kg;ctx.beginPath();ctx.arc(x,knob,14,0,7);ctx.fill();
+   ctx.fillStyle='#ffffffaa';ctx.beginPath();ctx.ellipse(x-5,knob-6,4,2.4,-0.5,0,7);ctx.fill();
+   if(onPlunger()&&!peg.pull){const by=B.plTop-30+Math.sin(now*5)*4;ctx.save();ctx.textAlign='right';ctx.textBaseline='middle';ctx.font='400 13px Bungee,Rubik,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#1a0614';
+     ctx.strokeText('PULL',B.sep-8,by);ctx.fillStyle='#ffd166';ctx.fillText('PULL',B.sep-8,by);ctx.beginPath();ctx.moveTo(B.sep-26,by+20);ctx.lineTo(B.sep-33,by+11);ctx.lineTo(B.sep-19,by+11);ctx.closePath();ctx.fill();ctx.restore()}
+   if(peg.pull){ctx.save();ctx.fillStyle=f>0.9?'#ff6b57':'#ffd166';ctx.font='400 14px Bungee,Rubik,sans-serif';ctx.textAlign='right';ctx.textBaseline='middle';ctx.lineWidth=3;ctx.strokeStyle='#1a0614';
+     ctx.strokeText(Math.round(f*100)+'%',B.sep-8,B.plTop+60);ctx.fillText(Math.round(f*100)+'%',B.sep-8,B.plTop+60);ctx.restore()}}
   // faces in the drop zones
   const r0=Math.min(B.lw/2-10,30),res=peg.result||[];
   peg.slots.forEach((who,i)=>{const fx=B.L+(i+.5)*B.lw,win=res.includes(i),near=!peg.result&&peg.balls.some(b=>b.inPlay&&!b.done&&b.y>g.laneTop-160&&Math.abs(b.x-fx)<B.lw*0.7);
     let r=r0;if(win){const a=Math.min(1,(now-peg.resT)/0.3);r=r0*(1+0.35*a+0.1*Math.sin(now*10)*a)}
     const wob=near?Math.sin(now*30)*3:0;
     if(win){ctx.fillStyle=who===0?'#ff6b5740':'#ffd16640';ctx.fillRect(B.L+i*B.lw+3,g.laneTop,B.lw-6,g.floor-g.laneTop)}
-    if(ONLINE&&memberHeat(memberIds[who])>=HEAT_SEAT){ctx.save();ctx.globalCompositeOperation='lighter';const sa=0.22+0.08*Math.sin(now*3);
+    if(ONLINE&&memberHot(memberIds[who])){ctx.save();ctx.globalCompositeOperation='lighter';const sa=0.22+0.08*Math.sin(now*3);
       const sg=ctx.createLinearGradient(0,g.laneTop,0,g.faceY);sg.addColorStop(0,'rgba(255,79,163,0)');sg.addColorStop(1,'rgba(255,79,163,'+sa+')');ctx.fillStyle=sg;
       ctx.beginPath();ctx.moveTo(fx-6,g.laneTop);ctx.lineTo(fx+6,g.laneTop);ctx.lineTo(fx+r*1.6,g.faceY+r);ctx.lineTo(fx-r*1.6,g.faceY+r);ctx.closePath();ctx.fill();ctx.restore();
       ctx.font='400 10px Bungee,Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillStyle='#ff8fd1';ctx.fillText('HOT SEAT',fx,g.faceY-r-4)}
@@ -1142,14 +1198,14 @@ function gustHit(amt){
 function gustAway(amt){
   ensureAudio();const f=Math.min(1,amt/Math.max(1,pot.pend));potClear('frac',f);pot.pend=Math.max(0,pot.pend-amt);pot.wind=0.9;
   noiseBurst(0.7,300,1500,0.3);navigator.vibrate&&navigator.vibrate(50);
-  toast('Orb','You lost the game. A gust took '+Math.round(amt)+' from your pot.');
+  toast('You blew it','A gust took '+Math.round(amt)+' from your pot.');
 }
 function windAway(noShield){
   ensureAudio();if(mode!=='pot'||pot.busy)return;
   if(noShield!==true&&myShields()>0&&pot.pend>=1)return shieldBlock();
   const lost=Math.round(pot.pend);potClear('wind');pot.pend=0;pot.wind=1.4;savePot();noiseBurst(1.3,300,1800,0.5);
   navigator.vibrate&&navigator.vibrate(80);
-  toast('Orb','You lost the game.'+(lost?' Someone cashed in and '+lost+' blew away.':' Someone cashed in.'));
+  toast('You blew it',lost?'Someone cashed in and '+lost+' blew away.':'Someone cashed in.');
 }
 function cashIn(){
   if(ONLINE)return cashInOnline();
@@ -1157,16 +1213,17 @@ function cashIn(){
   const amt=Math.round(pot.pend);
   if(amt<1){flash('Nothing to cash in yet');return}
   if(Math.random()<S.ballChance){
-    heatStrike(Math.min(HEAT_MAX,heatNow()+1),7);
+    heatStrike(Math.min(HEAT.tilt-0.01,heatNow()+1),12);
     pot.busy=true;pot.pend/=2;potClear('half');shake=0.4;noiseBurst(0.5,900,200,0.5);navigator.vibrate&&navigator.vibrate([200,80,200]);
     vegFx('lose');pops.push({t:'CAUGHT!',col:'#ff6b57',c:'A ball was waiting',sub:'Half your pot is gone',age:0});
     setTimeout(()=>{pot.busy=false;const keep=pot.pend;newPuzzle([]);potRun={pend:keep};hudScore()},1900);
   }else{
-    const h0=heatNow(),h1=Math.min(HEAT_MAX,h0+1),spill=h1>=HEAT_TILT?Math.round(amt*0.3):0,scoop=h0<0.5?Math.round(pot.tray||0):0;
+    const h0=heatNow(),was=heatTilted(),rang=h0+1>=HEAT.tilt,h1=rang?0:h0+1,spill=(rang||was)?Math.round(amt*0.3):0,scoop=h0<0.5&&!was?Math.round(pot.tray||0):0;
+    if(rang)HEAT.tiltUntil=Date.now()+30000;
     pot.tray=(pot.tray||0)-scoop+spill;
     pot.bank+=amt-spill+scoop;pot.pend=0;potClear('bank');savePot();popSound();jingle();navigator.vibrate&&navigator.vibrate([30,30,30,30,120]);
     vegFx(spill?'lose':'win');pops.push(bankPop(amt,spill,scoop));
-    heatResponse({heat:h1,cool_secs:7,spill,scoop});
+    heatResponse({heat:h1,cool_secs:12,spill,scoop,rang});
   }
 }
 function potStep(dt){
@@ -1495,16 +1552,18 @@ function orbRim(p){
 }
 /* ---------- heat: the fairground high striker ----------
    Every cash-in swings the mallet and sends the puck up the pole. Heat cools off over time and the puck
-   slides back down. 1.5+ = hot seat (wild orbs lean your way), 2.5 = ring the bell = TILT (30% of each
-   cash-in spills into the house tray, scooped by the next player to cash in from cold). */
-const HEAT_SEAT=1.5,HEAT_TILT=2.5,HEAT_MAX=3.5;
-const HEAT={h:0,at:0,cool:7,puck:0,vel:0,ding:false,swing:9,bellT:9,was:0,tray:0,toTray:[],spot:0,tiltT:0};
+   slides back down. The hot-seat line and the bell scale with the game length (the server sends them).
+   Ringing the bell TILTS your machine for a set time (30% of each cash-in spills into the house tray,
+   scooped by the next player to cash in from cold) and the puck drops back to 0. The ball game resets heat. */
+const HEAT={h:0,at:0,cool:12,seat:2.5,tilt:4,tiltUntil:0,puck:0,vel:0,ding:false,swing:9,bellT:9,was:0,tray:0,toTray:[],spot:0,tiltT:0};
 {for(const n of ['bell','mallet']){const im=new Image();im.onload=()=>{SPR['hs_'+n]=im};im.src='sprites/hs_'+n+'.png'}}
 function heatNow(){return Math.max(0,HEAT.h-(Date.now()-HEAT.at)/1000/HEAT.cool)}
 function heatSet(h,cool){HEAT.h=Number(h)||0;HEAT.at=Date.now();if(cool)HEAT.cool=Number(cool)}
 function heatTray(){return ONLINE&&ONLINE.group?(Number(ONLINE.group.house_tray)||0):(pot.tray||0)}
-function heatTilted(){return heatNow()>=HEAT_TILT-1e-6}
-function memberHeat(id){if(!ONLINE||!ONLINE.members)return 0;const m=ONLINE.members.find(m=>m.id===id);if(!m)return 0;return Math.max(0,(Number(m.heat)||0)-(Date.now()-(ONLINE.heatAt||Date.now()))/1000/HEAT.cool)}
+function heatTilted(){return Date.now()<HEAT.tiltUntil}
+function heatRules(o){if(!o)return;if(o.seat!=null)HEAT.seat=Number(o.seat);if(o.tilt!=null)HEAT.tilt=Number(o.tilt);if(o.tilt_left!=null)HEAT.tiltUntil=Date.now()+Number(o.tilt_left)*1000}
+function heatHot(){return heatTilted()||heatNow()>=HEAT.seat}
+function memberHot(id){if(!ONLINE||!ONLINE.members)return false;const m=ONLINE.members.find(m=>m.id===id);return !!(m&&m.hot)}
 function ding(){
   if(!ac)return;
   try{const t=ac.currentTime;for(const[m,v,d]of[[1,0.2,2.2],[2.4,0.08,1.4],[4.1,0.05,0.9],[6.8,0.02,0.5]]){const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=880*m;
@@ -1513,15 +1572,17 @@ function ding(){
 function thwack(){noiseBurst(0.09,1800,400,0.35);if(!ac)return;try{const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.setValueAtTime(160,t);o.frequency.exponentialRampToValueAtTime(60,t+0.12);
   g.gain.setValueAtTime(0.25,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.15);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+0.16)}catch(e){}}
 // a cash-in: swing the mallet, launch the puck towards the new heat (a little overshoot, like the real thing)
-function heatStrike(h,cool){
+function heatStrike(h,cool,rang){
   const before=HEAT.puck;heatSet(h,cool);HEAT.swing=0;thwack();
-  const top=Math.min(HEAT_TILT,heatNow()+0.35);HEAT.vel=Math.sqrt(2*6*Math.max(0.05,top-before));HEAT.ding=false;
+  // ringing the bell: the puck flies all the way up, then drops back to zero
+  const top=rang?HEAT.tilt+0.2:Math.min(HEAT.tilt-0.05,heatNow()+0.35);HEAT.vel=Math.sqrt(2*6*Math.max(0.05,top-before));HEAT.ding=false;
   const now=heatNow();
-  if(now>=HEAT_SEAT&&HEAT.was<HEAT_SEAT&&now<HEAT_TILT)pot.news.push({t:'HOT SEAT',b:'Wild orbs lean your way. Cool off a bit.',age:0});
+  if(!rang&&now>=HEAT.seat&&HEAT.was<HEAT.seat&&!heatTilted())pot.news.push({t:'HOT SEAT',b:'Wild orbs lean your way. Cool off a bit.',age:0});
   HEAT.was=now;
 }
 function heatResponse(r){
-  if(r.heat!=null)heatStrike(r.heat,r.cool_secs);
+  if(r.tilt_left!=null&&(r.rang||Number(r.tilt_left)>0))HEAT.tiltUntil=Date.now()+Number(r.tilt_left)*1000;
+  if(r.heat!=null)heatStrike(r.heat,r.cool_secs,!!r.rang);
   if(ONLINE&&ONLINE.group&&r.house_tray!=null)ONLINE.group.house_tray=Number(r.house_tray);
   const spill=Number(r.spill)||0,scoop=Number(r.scoop)||0;
   if(spill>0){HEAT.tiltT=1.6;shake=Math.max(shake,0.25);const G=potGeo(),T=trayPos();
@@ -1539,14 +1600,14 @@ function trayPos(){const V=vegGeo();return{x:V.P+46,y:V.pf.y+44}}
 // the pole lives down the right-hand side of the playfield
 function strikerGeo(){const V=vegGeo(),G=V.G,x=W-V.P-18,top=V.pf.y+58,base=G.ground-74;return{x,top,base,len:base-top}}
 function heatStep(dt){
-  const rest=Math.min(HEAT_TILT,heatNow());
+  const rest=Math.min(HEAT.tilt,heatNow());
   if(HEAT.vel!==0||HEAT.puck>rest+1e-3){HEAT.vel-=6*dt;HEAT.puck+=HEAT.vel*dt;
-    if(HEAT.puck>=HEAT_TILT){HEAT.puck=HEAT_TILT;if(HEAT.vel>0){if(!HEAT.ding){HEAT.ding=true;ding();HEAT.bellT=0;navigator.vibrate&&navigator.vibrate([30,30,60])}HEAT.vel=-HEAT.vel*0.25}}
+    if(HEAT.puck>=HEAT.tilt){HEAT.puck=HEAT.tilt;if(HEAT.vel>0){if(!HEAT.ding){HEAT.ding=true;ding();HEAT.bellT=0;navigator.vibrate&&navigator.vibrate([30,30,60])}HEAT.vel=-HEAT.vel*0.25}}
     if(HEAT.puck<=rest&&HEAT.vel<0){HEAT.puck=rest;HEAT.vel=0}}
   else HEAT.puck=rest;
   HEAT.swing+=dt;HEAT.bellT+=dt;HEAT.tiltT=Math.max(0,HEAT.tiltT-dt);
   for(const c of HEAT.toTray)c.t+=dt;HEAT.toTray=HEAT.toTray.filter(c=>c.t<0.8);
-  const h=heatNow();if(h<HEAT_SEAT)HEAT.was=h;
+  const h=heatNow();if(h<HEAT.seat)HEAT.was=h;
 }
 const STRIKER={key:'',c:null};
 function strikerBuild(){
@@ -1556,26 +1617,26 @@ function strikerBuild(){
   rrect(x,ox-w/2+3,oy+3,w-6,h-6,6);x.save();x.clip();
   const seg=h/14;for(let k=0;k<14;k++){x.fillStyle=k%2?'#f3ead8':'#c8102e';x.fillRect(ox-w/2,oy+k*seg,w,seg)}
   // heat zones: hot seat in pink, tilt in red, painted over the stripes
-  const yOf=v=>oy+15+S2.len*(1-v/HEAT_TILT);
-  x.globalAlpha=0.55;x.fillStyle='#ff4fa3';x.fillRect(ox-w/2,yOf(HEAT_TILT),w,yOf(HEAT_SEAT)-yOf(HEAT_TILT));x.globalAlpha=1;
+  const yOf=v=>oy+15+S2.len*(1-v/HEAT.tilt);
+  x.globalAlpha=0.55;x.fillStyle='#ff4fa3';x.fillRect(ox-w/2,yOf(HEAT.tilt),w,yOf(HEAT.seat)-yOf(HEAT.tilt));x.globalAlpha=1;
   x.restore();
   // the track the puck runs on
   x.fillStyle='#3a1a08';x.fillRect(ox-2.5,oy+10,5,h-20);x.fillStyle='#ffe9a8';x.fillRect(ox-1,oy+10,1.2,h-20);
   // tick marks
-  x.strokeStyle='#2a0712';x.lineWidth=1.5;for(let v=0.5;v<HEAT_TILT;v+=0.5){const y=yOf(v);x.beginPath();x.moveTo(ox-w/2+3,y);x.lineTo(ox-5,y);x.moveTo(ox+5,y);x.lineTo(ox+w/2-3,y);x.stroke()}
+  x.strokeStyle='#2a0712';x.lineWidth=1.5;for(let v=0.5;v<HEAT.tilt;v+=0.5){const y=yOf(v);x.beginPath();x.moveTo(ox-w/2+3,y);x.lineTo(ox-5,y);x.moveTo(ox+5,y);x.lineTo(ox+w/2-3,y);x.stroke()}
   // base: the plunger pad
   rrect(x,ox-w/2-6,oy+h-10,w+12,14,4);x.fillStyle='#5a2c06';x.fill();rrect(x,ox-11,oy+h-16,22,8,3);x.fillStyle='#c8102e';x.fill();
   STRIKER.c=c;STRIKER.ox=ox;STRIKER.oy=oy;STRIKER.yOf=yOf;
 }
 function strikerDraw(){
-  const S2=strikerGeo(),key=W+'|'+H+'|'+DPR+'|'+Math.round(S2.len);if(STRIKER.key!==key){STRIKER.key=key;strikerBuild()}
+  const S2=strikerGeo(),key=W+'|'+H+'|'+DPR+'|'+Math.round(S2.len)+'|'+HEAT.seat+'|'+HEAT.tilt;if(STRIKER.key!==key){STRIKER.key=key;strikerBuild()}
   const now=performance.now()/1000,X=S2.x-STRIKER.ox,Y=S2.top-15-STRIKER.oy,tilt=heatTilted(),h=heatNow();
   ctx.drawImage(STRIKER.c,X,Y,STRIKER.c.width/DPR,STRIKER.c.height/DPR);
   // labels
   ctx.save();ctx.textAlign='right';ctx.textBaseline='middle';ctx.font='400 9px Bungee,Rubik,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#12061a';
   const ly=v=>Y+STRIKER.yOf(v);
-  ctx.strokeText('HOT SEAT',S2.x-15,ly(HEAT_SEAT));ctx.fillStyle=h>=HEAT_SEAT?'#ff8fd1':'#e9bfd9';ctx.fillText('HOT SEAT',S2.x-15,ly(HEAT_SEAT));
-  ctx.strokeText('TILT',S2.x-18,ly(HEAT_TILT)+2);ctx.fillStyle=tilt?'#ff6b57':'#e9bfd9';ctx.fillText('TILT',S2.x-18,ly(HEAT_TILT)+2);
+  ctx.strokeText('HOT SEAT',S2.x-15,ly(HEAT.seat));ctx.fillStyle=h>=HEAT.seat?'#ff8fd1':'#e9bfd9';ctx.fillText('HOT SEAT',S2.x-15,ly(HEAT.seat));
+  ctx.strokeText('TILT',S2.x-18,ly(HEAT.tilt)+2);ctx.fillStyle=tilt?'#ff6b57':'#e9bfd9';ctx.fillText('TILT',S2.x-18,ly(HEAT.tilt)+2);
   ctx.restore();
   // bell at the top: swings and flashes when it rings
   {const sz=44,mount=S2.top-13,by=mount-sz*0.68,bt=HEAT.bellT,sw=bt<1.2?Math.sin(bt*22)*0.12*(1-bt/1.2):0;
@@ -1585,7 +1646,7 @@ function strikerDraw(){
    else{ctx.translate(0,-sz);const g=ctx.createLinearGradient(-sz/2,0,sz/2,0);g.addColorStop(0,'#8a5a12');g.addColorStop(.4,'#ffe9a8');g.addColorStop(1,'#8a5a12');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(-sz*0.15,sz*0.1);ctx.quadraticCurveTo(-sz*0.42,sz*0.2,-sz*0.45,sz*0.8);ctx.lineTo(sz*0.45,sz*0.8);ctx.quadraticCurveTo(sz*0.42,sz*0.2,sz*0.15,sz*0.1);ctx.closePath();ctx.fill()}
    ctx.restore()}
   // the puck
-  {const py=Y+STRIKER.yOf(Math.min(HEAT_TILT,HEAT.puck)),hot=HEAT.puck>=HEAT_SEAT;
+  {const py=Y+STRIKER.yOf(Math.min(HEAT.tilt,HEAT.puck)),hot=HEAT.puck>=HEAT.seat;
    const gl=ctx.createRadialGradient(S2.x,py,1,S2.x,py,20);gl.addColorStop(0,hot?'#ff4fa3aa':'#ffd16688');gl.addColorStop(1,'#ff4fa300');ctx.fillStyle=gl;ctx.fillRect(S2.x-20,py-20,40,40);
    rrect(ctx,S2.x-10,py-6,20,12,5);const g=ctx.createLinearGradient(0,py-6,0,py+6);g.addColorStop(0,'#fff1c0');g.addColorStop(.5,'#e8b04a');g.addColorStop(1,'#7a4a10');ctx.fillStyle=g;ctx.fill();
    ctx.strokeStyle='#4a2406';ctx.lineWidth=1;ctx.stroke()}
@@ -1615,14 +1676,16 @@ function trayDraw(){
 const TILTSIGN={c:null};
 function heatOverlay(){
   const now=performance.now()/1000,h=heatNow(),G=potGeo();
-  if(h>=HEAT_SEAT){ctx.save();ctx.globalCompositeOperation='lighter';const a=(0.10+0.05*Math.sin(now*2))*Math.min(1,(h-HEAT_SEAT)*3+0.4);
+  if(heatHot()){ctx.save();ctx.globalCompositeOperation='lighter';const a=(0.10+0.05*Math.sin(now*2))*(heatTilted()?1:Math.min(1,(h-HEAT.seat)*3+0.4));
     const g=ctx.createLinearGradient(0,G.top,0,G.ground);g.addColorStop(0,'rgba(255,79,163,'+(a*1.6)+')');g.addColorStop(1,'rgba(255,79,163,'+(a*0.6)+')');ctx.fillStyle=g;
     ctx.beginPath();ctx.moveTo(W/2-14,G.top-10);ctx.lineTo(W/2+14,G.top-10);ctx.lineTo(W*0.85,G.ground+10);ctx.lineTo(W*0.15,G.ground+10);ctx.closePath();ctx.fill();ctx.restore()}
-  if(h>=HEAT_TILT||HEAT.tiltT>0){
+  if(heatTilted()||HEAT.tiltT>0){
     if(!TILTSIGN.c){const[c,x]=vegCanvas(220,90);x.textAlign='center';x.textBaseline='middle';x.font='400 54px Monoton,Bungee,sans-serif';
       for(const[b,a,col]of[[26,0.6,'#ff2a1a'],[10,0.9,'#ff4a3a'],[0,1,'#ffd6cf']]){x.shadowBlur=b;x.shadowColor='#ff2a1a';x.globalAlpha=a;x.fillStyle=col;x.fillText('TILT',110,48)}TILTSIGN.c=c}
     const fl=(Math.sin(now*31)>0.7||Math.sin(now*7.3)>0.95)?0.35:1;ctx.save();ctx.globalAlpha=0.85*fl;ctx.globalCompositeOperation='lighter';
-    ctx.drawImage(TILTSIGN.c,W/2-110,G.top+(G.ground-G.top)*0.42-45,220,90);ctx.restore()}
+    ctx.drawImage(TILTSIGN.c,W/2-110,G.top+(G.ground-G.top)*0.42-45,220,90);ctx.restore();
+    const left=Math.ceil((HEAT.tiltUntil-Date.now())/1000);if(left>0){ctx.save();ctx.textAlign='center';ctx.textBaseline='top';ctx.font='400 12px Bungee,Rubik,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#12061a';
+      const t='CLEARS IN '+(left>=60?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):left+'S');ctx.strokeText(t,W/2,G.top+(G.ground-G.top)*0.42+40);ctx.fillStyle='#ffb3a8';ctx.fillText(t,W/2,G.top+(G.ground-G.top)*0.42+40);ctx.restore()}}
 }
 /* ---------- ambient lounge: generated live, never loops ----------
    A warm low-passed pad drifting through four lounge chords, a soft brown-noise hush like a distant
@@ -1745,7 +1808,7 @@ async function netRefresh(first) {
   const wasNull = !ONLINE;
   ONLINE = ONLINE || {};
   Object.assign(ONLINE, { me: st.me, group: st.group, members: st.members, canFire: st.me.can_fire });
-  ONLINE.heatAt = Date.now(); if (st.me.heat != null) heatSet(st.me.heat, st.me.cool_secs);
+  ONLINE.heatAt = Date.now(); if (st.me.heat != null) { heatSet(st.me.heat, st.me.cool_secs); heatRules(st.me); }
   $('joinui').classList.remove('show');
   // server values drive the pot; if it dropped since we last looked, someone cashed in
   if (!pot.busy && mode === 'pot') {
@@ -1819,11 +1882,11 @@ function subscribeEvents() {
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'events', filter: 'group_id=eq.' + ONLINE.group.id }, ({ new: ev }) => {
       if (ev.actor === ONLINE.me.id) return;
       const who = (ONLINE.members.find(m => m.id === ev.actor) || {}).name || 'Someone';
-      if (ev.kind === 'cashed') { if (mode === 'pot' && !pot.busy) gustHit(ev.amount == null ? Infinity : Number(ev.amount)); else if (myShields() > 0) toast('Your shield held!', 'Someone cashed in, but your pot is safe.'); else toast('Orb', 'You lost the game. Someone cashed in.'); setTimeout(netRefresh, 1500); }
+      if (ev.kind === 'cashed') { if (mode === 'pot' && !pot.busy) gustHit(ev.amount == null ? Infinity : Number(ev.amount)); else if (myShields() > 0) toast('Your shield held!', 'Someone cashed in, but your pot is safe.'); else toast('You blew it', 'Someone cashed in.'); setTimeout(netRefresh, 1500); }
       else if (ev.kind === 'tilt') { toast(who + ' TILTED!', 'Their cash-ins are spilling into the house tray.'); netRefresh(); }
       else if (ev.kind === 'scoop') { toast(who + ' scooped the house tray', '+' + Math.round(Number(ev.amount) || 0) + ' for being patient.'); netRefresh(); }
       else if (ev.kind === 'shielded') toast(who + "'s shield held", 'Their pot survived the cash-in.');
-      else if (ev.kind === 'caught') toast('Orb', who + ' has lost the game');
+      else if (ev.kind === 'caught') toast(who + ' got caught', 'They cashed in with an orb waiting.');
       else if (ev.kind === 'joined') { toast('Orb', who + ' joined the game'); netRefresh(); }
       else if (ev.kind === 'ready' || ev.kind === 'started') netRefresh();
       else if (ev.kind === 'truce') netRefresh().then(() => toast('TRUCE!', 'Hold until the meter hits ' + ONLINE.group.truce + ', then first to cash in wins it.'));
@@ -2219,16 +2282,19 @@ function labPend(p) {
   return Math.min(g.cap, p.base + g.rate * hrs * mult);
 }
 function labEvent(kind, actor, amount) { if (LAB.handler) setTimeout(() => LAB.handler({ new: { kind, actor, group_id: 'lab', amount: amount ?? null } }), 60); }
-const labCool = () => Math.min(900, Math.max(5, LAB.g.duration * 60 / 42));
+const labCool = () => Math.min(900, Math.max(5, LAB.g.duration * 60 / 50));
+const labSeat = () => LAB.g.duration <= 10 ? 2.5 : LAB.g.duration <= 60 ? 2 : 1.5, labBell = () => LAB.g.duration <= 10 ? 4 : LAB.g.duration <= 60 ? 3.5 : 3;
+const labTiltSecs = () => Math.min(600, Math.max(15, LAB.g.duration * 60 / 20)), labTiltLeft = p => Math.max(0, ((p.tiltUntil || 0) - labNow()) / 1000);
+const labHot = p => labTiltLeft(p) > 0 || labHeat(p) >= labSeat();
 const labHeat = p => Math.max(0, (p.heat || 0) - (labNow() - (p.heatAt || 0)) / 1000 / labCool());
 function labStart() {
   const g = LAB.g, now = labNow(); g.started_at = now; g.deadline = now + g.duration * 60000; g.truce = null; labSpeed();
-  for (const p of LAB.players) Object.assign(p, { base: 0, since: now, banked: 0, ready: true, can_fire: false, inventory: {}, immune: 0, streak: 0, slot: 0, heat: 0, heatAt: 0 }); g.house_tray = 0;
+  for (const p of LAB.players) Object.assign(p, { base: 0, since: now, banked: 0, ready: true, can_fire: false, inventory: {}, immune: 0, streak: 0, slot: 0, heat: 0, heatAt: 0, tiltUntil: 0 }); g.house_tray = 0;
   LAB.balls = []; LAB.duels = []; LAB.lastWild = 0; labEvent('started', null);
 }
 function labReset() {
   const g = LAB.g; g.started_at = null; g.deadline = null; g.truce = null; LAB.balls = []; LAB.duels = [];
-  for (const p of LAB.players) Object.assign(p, { banked: 0, base: 0, since: labNow(), can_fire: false, inventory: {}, ready: p.id !== 'me', heat: 0, heatAt: 0 }); g.house_tray = 0;
+  for (const p of LAB.players) Object.assign(p, { banked: 0, base: 0, since: labNow(), can_fire: false, inventory: {}, ready: p.id !== 'me', heat: 0, heatAt: 0, tiltUntil: 0 }); g.house_tray = 0;
   labEvent('ready', null);
 }
 function labTarget(tgt, snd, mod) {
@@ -2270,15 +2336,16 @@ function labCashIn(pid) {
   const playing = LAB.balls.find(b => b.target === pid && b.status === 'playing');
   if (playing) return { caught: true, resumed: true, ball_id: playing.id, modifier: playing.modifier, pending: Math.round(p.base * 100) / 100, banked: Math.round(p.banked) };
   const pend = labPend(p); let broke = 0, won = 0;
-  const h0 = labHeat(p), h1 = Math.min(3.5, h0 + 1); p.heat = h1; p.heatAt = labNow(); if (h0 < 2.5 && h1 >= 2.5) labEvent('tilt', pid);
+  const h0 = labHeat(p), wasT = labTiltLeft(p) > 0, rang = h0 + 1 >= labBell(), h1 = rang ? 0 : h0 + 1; p.heat = h1; p.heatAt = labNow();
+  if (rang) { p.tiltUntil = labNow() + labTiltSecs() * 1000; labEvent('tilt', pid); }
   if (g.truce) {
     const tv = Math.min(g.truce * 3, g.truce_rate * (labNow() - g.truce_at) / 1000), t = g.truce; g.truce = null;
     if (tv < t) { p.banked = Math.max(0, p.banked - t); broke = t; labEvent('truce_broken', pid); } else { won = Math.round(tv); p.banked += won; labEvent('truce_over', pid); }
   }
   const b = LAB.balls.find(b => b.target === pid && b.status === 'waiting');
   if (b) { b.status = 'playing'; b.opened = labNow(); p.base = pend / 2; p.since = labNow(); labEvent('caught', pid);
-    return { caught: true, resumed: false, ball_id: b.id, modifier: b.modifier, pending: Math.round(pend / 2 * 100) / 100, banked: Math.round(p.banked), broke_truce: broke, won_truce: won, heat: h1, cool_secs: labCool() }; }
-  const spill = h1 >= 2.5 ? Math.round(pend * 0.3 * 100) / 100 : 0, scoop = h0 < 0.5 ? (g.house_tray || 0) : 0;
+    return { caught: true, resumed: false, ball_id: b.id, modifier: b.modifier, pending: Math.round(pend / 2 * 100) / 100, banked: Math.round(p.banked), broke_truce: broke, won_truce: won, heat: h1, cool_secs: labCool(), rang, tilt_left: labTiltLeft(p) }; }
+  const spill = rang || wasT ? Math.round(pend * 0.3 * 100) / 100 : 0, scoop = h0 < 0.5 && !wasT ? (g.house_tray || 0) : 0;
   g.house_tray = (g.house_tray || 0) - scoop + spill;
   p.banked += pend - spill + scoop; p.base = 0; p.since = labNow();
   const saved = LAB.players.filter(o => o !== p && o.shields > 0 && labPend(o) >= 1 && pend >= 1 && !LAB.balls.some(b => b.target === o.id && b.status === 'playing'));
@@ -2287,14 +2354,14 @@ function labCashIn(pid) {
   labEvent('cashed', pid, Math.round(pend * 100) / 100);
   for (const o of saved) labEvent('shielded', o.id);
   if (scoop > 0) labEvent('scoop', pid, Math.round(scoop));
-  return { caught: false, amount: Math.round(pend), banked: Math.round(p.banked), broke_truce: broke, won_truce: won, heat: h1, cool_secs: labCool(), spill: Math.round(spill), scoop: Math.round(scoop), house_tray: Math.round(g.house_tray) };
+  return { caught: false, amount: Math.round(pend), banked: Math.round(p.banked), broke_truce: broke, won_truce: won, heat: h1, cool_secs: labCool(), spill: Math.round(spill), scoop: Math.round(scoop), house_tray: Math.round(g.house_tray), rang, tilt_left: labTiltLeft(p) };
 }
 function labFire(pid, targets, mod, bonus) {
   const p = labP(pid);
   if (!p.can_fire) throw new Error('your barrel is empty');
   if (labEnded()) throw new Error('the round is over');
   if (mod) { if (!(p.inventory[mod] > 0)) throw new Error('you have no ' + mod + ' banked'); p.inventory[mod]--; }
-  p.banked += Math.max(0, Math.min(150, bonus || 0)); p.can_fire = false;
+  p.banked = Math.max(0, p.banked + Math.max(-300, Math.min(150, bonus || 0))); p.can_fire = false;
   const out = [];
   for (const tid of [...new Set(targets)].slice(0, 2)) {
     let t = labP(tid), red = false; if (!t) continue;
@@ -2315,11 +2382,11 @@ const LABRPC = {
     const me = labP('me'), g = LAB.g; labDuelExpire();
     if (g.deadline && labNow() > g.deadline + 15 * 60000) labReset();
     return { in_game: true, now: new Date().toISOString(),
-      me: { id: 'me', name: me.name, photo: me.photo, banked: Math.round(me.banked), pending: Math.round(labPend(me) * 100) / 100, inventory: me.inventory, can_fire: me.can_fire, ready: me.ready, slot_spins: me.slot || 0, shields: me.shields || 0, heat: Math.round(labHeat(me) * 1000) / 1000, cool_secs: labCool() },
+      me: { id: 'me', name: me.name, photo: me.photo, banked: Math.round(me.banked), pending: Math.round(labPend(me) * 100) / 100, inventory: me.inventory, can_fire: me.can_fire, ready: me.ready, slot_spins: me.slot || 0, shields: me.shields || 0, heat: Math.round(labHeat(me) * 1000) / 1000, cool_secs: labCool(), seat: labSeat(), tilt: labBell(), tilt_left: labTiltLeft(me) },
       group: { id: 'lab', name: g.name, code: g.code, deadline: g.deadline ? new Date(g.deadline).toISOString() : null, started: !!g.started_at, duration: g.duration,
         truce: g.truce, truce_at: g.truce_at ? new Date(g.truce_at).toISOString() : null, truce_rate: g.truce_rate, stuck_hours: g.stuck_hours, quiet: g.quiet,
         ended: labEnded(), rate: g.rate, cap: g.cap, drain: g.drain, penalty: g.penalty, is_admin: true, house_tray: Math.round(g.house_tray || 0) },
-      duel: labDuelState('me'), members: LAB.players.map(p => ({ id: p.id, name: p.name, photo: p.photo, ready: p.ready, heat: Math.round(labHeat(p) * 100) / 100 })) };
+      duel: labDuelState('me'), members: LAB.players.map(p => ({ id: p.id, name: p.name, photo: p.photo, ready: p.ready, heat: Math.round(labHeat(p) * 100) / 100, hot: labHot(p) })) };
   },
   set_ready({ p_ready }) { if (LAB.g.started_at) return { started: true }; labP('me').ready = p_ready !== false; if (LAB.players.length >= 2 && LAB.players.every(p => p.ready)) { labStart(); return { started: true }; } return { started: false }; },
   start_now() { labStart(); },
@@ -2331,6 +2398,7 @@ const LABRPC = {
   finish_ball({ p_ball, p_seconds, p_wrong, p_bonus, p_drops }) {
     const p = labP('me'), g = LAB.g, b = LAB.balls.find(b => b.id === p_ball && b.target === 'me' && b.status === 'playing');
     if (!b) throw new Error('no ball in play');
+    p.heat = 0; p.heatAt = labNow(); p.tiltUntil = 0;
     if (labEnded()) { b.status = 'solved'; return { over: true, banked: Math.round(p.banked), used: 0, leftover: 0, inventory: p.inventory }; }
     let rate = g.drain * (1 + p.banked / (g.cap * 10)); if (b.modifier === 'drain') rate *= 2;
     const used = rate * Math.max(1, Math.min(3600, p_seconds || 60)) + Math.max(0, Math.min(50, p_wrong || 0)) * g.penalty, fromPend = Math.min(p.base, used), left = p.base - fromPend;
@@ -2379,7 +2447,7 @@ function labTick() {
     const active = LAB.balls.filter(b => b.status === 'waiting' || b.status === 'playing').length;
     if (active < Math.ceil(LAB.players.length / 2) && now - LAB.lastWild > g.wild_hours * 3.6e6) {
       const free = LAB.players.filter(p => !LAB.balls.some(b => b.target === p.id && (b.status === 'waiting' || b.status === 'playing')));
-      if (free.length) { const pickW = free.map(p => Math.random() * (labHeat(p) >= 1.5 ? 0.25 : 1)), k = pickW.indexOf(Math.min(...pickW)); labTarget(free[k].id, null, null); LAB.lastWild = now; }
+      if (free.length) { const pickW = free.map(p => Math.random() * (labHot(p) ? 0.25 : 1)), k = pickW.indexOf(Math.min(...pickW)); labTarget(free[k].id, null, null); LAB.lastWild = now; }
     }
   }
   if (LAB.opts.botRate > 0) for (const p of LAB.players) {
@@ -2430,8 +2498,8 @@ const LABJUMPS = [
   ['Slot machine', async () => { labEnsureStarted(); await labGoPot(); labP('me').slot = Math.max(3, Math.min(9, pot.icons.length || 5)); await netRefresh(); }],
   ['Give me a shield', async () => { labEnsureStarted(); labP('me').shields = (labP('me').shields || 0) + 1; await labGoPot(); await netRefresh(); }],
   ['Shield blocks a cash-in', async () => { labEnsureStarted(); const me = labP('me'); me.shields = Math.max(1, me.shields || 0); me.base = Math.max(me.base, LAB.g.cap * 0.5); me.since = labNow(); await labGoPot(); await netRefresh(); const b = labP('bot1'); b.base = 100; setTimeout(() => labCashIn('bot1'), 600); }],
-  ['Get hot', async () => { labEnsureStarted(); LAB.balls.filter(b => b.target === 'me' && b.status === 'waiting').forEach(b => b.status = 'solved'); const me = labP('me'); me.base = Math.max(me.base, LAB.g.cap * 0.3); me.since = labNow(); me.heat = 0.8; me.heatAt = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 500); }],
-  ['Get tilted', async () => { labEnsureStarted(); LAB.balls.filter(b => b.target === 'me' && b.status === 'waiting').forEach(b => b.status = 'solved'); const me = labP('me'); me.base = Math.max(me.base, LAB.g.cap * 0.5); me.since = labNow(); me.heat = 1.8; me.heatAt = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 500); }],
+  ['Get hot', async () => { labEnsureStarted(); LAB.balls.filter(b => b.target === 'me' && b.status === 'waiting').forEach(b => b.status = 'solved'); const me = labP('me'); me.base = Math.max(me.base, LAB.g.cap * 0.3); me.since = labNow(); me.heat = labSeat() - 0.6; me.heatAt = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 500); }],
+  ['Get tilted', async () => { labEnsureStarted(); LAB.balls.filter(b => b.target === 'me' && b.status === 'waiting').forEach(b => b.status = 'solved'); const me = labP('me'); me.base = Math.max(me.base, LAB.g.cap * 0.5); me.since = labNow(); me.heat = labBell() - 0.6; me.heatAt = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 500); }],
   ['Scoop the house tray', async () => { labEnsureStarted(); LAB.balls.filter(b => b.target === 'me' && b.status === 'waiting').forEach(b => b.status = 'solved'); const me = labP('me'); LAB.g.house_tray = 240; me.heat = 0; me.base = Math.max(me.base, LAB.g.cap * 0.3); me.since = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 1200); }],
   ['Final countdown', async () => { labEnsureStarted(); LAB.g.deadline = labNow() + 65000; await labGoPot(); }],
   ['Results', async () => { labEnsureStarted(); LAB.players.forEach((p, i) => { if (p.id !== 'me' && !p.banked) p.banked = 300 + Math.round(Math.random() * 1500); }); LAB.g.deadline = labNow() - 1000; labCloseAll(); ONLINE.endShown = false; await netRefresh(); }],
