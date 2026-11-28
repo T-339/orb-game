@@ -508,6 +508,7 @@ function step(dt){
 }
 
 /* ---------- draw ---------- */
+const CHIP={wait:{rim:'#7a1430',ins:'#f3ead8',face:'#f3ead8',ink:'#5a0f22',ink2:'#fff6e6'},next:{rim:'#ff4fa3',ins:'#ffffff',face:'#ffe0f0',ink:'#a3125a',ink2:'#ffffff'},done:{rim:'#1f7a58',ins:'#ffd166',face:'#5fe0b0',ink:'#0a3424',ink2:'#d8fff0'}};
 function draw(){
   ctx.fillStyle='#1a0716';ctx.fillRect(0,0,W,H);
   ctx.save();if(shake>0){const m=shake*28;ctx.translate((Math.random()-.5)*m,(Math.random()-.5)*m)}
@@ -534,12 +535,20 @@ function draw(){
     if(sp.flick&&Math.floor(now*16)%2)return;
     const sx=p.x+n[0]*p.r,sy=p.y+n[1]*p.r,rs=p.r*S.hitSize,ang=Math.atan2(n[1],n[0]);
     const live=n[2]>=S.facing;
-    ctx.save();ctx.translate(sx,sy);ctx.rotate(ang);ctx.scale(Math.max(n[2],.05),1);
-    ctx.beginPath();ctx.arc(0,0,rs,0,7);
-    ctx.fillStyle=sp.done?'#5fe0b0':(i===nextIdx?'#ff6b57':'#f3ead8');ctx.globalAlpha=live?1:.45;ctx.fill();
-    if(i===nextIdx&&!sp.done&&live){ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.globalAlpha=.5+.5*Math.sin(now*8);ctx.beginPath();ctx.arc(0,0,rs*1.25,0,7);ctx.stroke()}
+    // each spot is a casino chip lying on the orb: edge inserts, an inner ring, the number in Bungee
+    const isNext=i===nextIdx&&!sp.done,C=sp.done?CHIP.done:isNext?CHIP.next:CHIP.wait;
+    ctx.save();ctx.translate(sx,sy);ctx.rotate(ang);ctx.scale(Math.max(n[2],.05),1);ctx.globalAlpha=live?1:.45;
+    if(isNext&&live){const pg=.5+.5*Math.sin(now*6),gl=ctx.createRadialGradient(0,0,rs*0.8,0,0,rs*1.7);gl.addColorStop(0,'#ff4fa3'+(pg>.5?'aa':'77'));gl.addColorStop(1,'#ff4fa300');ctx.fillStyle=gl;ctx.beginPath();ctx.arc(0,0,rs*1.7,0,7);ctx.fill()}
+    ctx.fillStyle='#0008';ctx.beginPath();ctx.arc(rs*0.06,rs*0.08,rs*1.02,0,7);ctx.fill();
+    ctx.fillStyle=C.rim;ctx.beginPath();ctx.arc(0,0,rs,0,7);ctx.fill();
+    ctx.fillStyle=C.ins;for(let k=0;k<6;k++){ctx.save();ctx.rotate(k*Math.PI/3+0.26);ctx.fillRect(rs*0.74,-rs*0.15,rs*0.26,rs*0.3);ctx.restore()}
+    ctx.fillStyle=C.face;ctx.beginPath();ctx.arc(0,0,rs*0.68,0,7);ctx.fill();
+    ctx.strokeStyle=C.ins;ctx.lineWidth=Math.max(0.8,rs*0.06);ctx.setLineDash([rs*0.16,rs*0.12]);ctx.beginPath();ctx.arc(0,0,rs*0.58,0,7);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='#ffffff38';ctx.beginPath();ctx.ellipse(-rs*0.3,-rs*0.35,rs*0.35,rs*0.18,-0.6,0,7);ctx.fill();
+    if(isNext&&live){ctx.lineWidth=2.5;ctx.strokeStyle='#fff';ctx.globalAlpha=.4+.5*Math.sin(now*8);ctx.beginPath();ctx.arc(0,0,rs*1.22,0,7);ctx.stroke()}
     ctx.restore();ctx.globalAlpha=live?1:.45;
-    if(rs*n[2]>6){ctx.fillStyle=sp.done?'#0b2229':'#2a1208';ctx.font='800 '+Math.round(rs*1.1)+'px Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(i+1,sx,sy+1)}
+    if(rs*n[2]>6){const fs=Math.round(rs*(String(i+1).length>1?0.72:0.9));ctx.font='400 '+fs+'px Bungee,Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.lineJoin='round';ctx.lineWidth=Math.max(2,fs*0.16);ctx.strokeStyle=C.ink2;ctx.strokeText(sp.done?'✓':i+1,sx,sy+fs*0.06);ctx.fillStyle=C.ink;ctx.fillText(sp.done?'✓':i+1,sx,sy+fs*0.06)}
     ctx.globalAlpha=1;
   });
   // shine
