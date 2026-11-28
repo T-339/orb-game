@@ -1050,7 +1050,7 @@ function goPot(){
   document.querySelector('.hud').style.display='none';$('help').style.opacity=0;$('potui').classList.add('show');
   if(ONLINE)netRefresh().catch(()=>{});
 }
-function toast(title,body){if(mode==='pot'&&$('potui').classList.contains('show')){pot.news.push({t:title,b:body,age:0});if(pot.news.length>3)pot.news.shift();return}const t=$('toast');t.innerHTML='<b>'+title+'</b>'+body;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),3200)}
+function toast(title,body,force){if(!force&&mode==='pot'&&$('potui').classList.contains('show')){pot.news.push({t:title,b:body,age:0});if(pot.news.length>3)pot.news.shift();return}const t=$('toast');t.innerHTML='<b>'+title+'</b>'+body;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),3200)}
 function settle(c,G){
   const h=pot.h;
   for(let k=0;k<300;k++){
@@ -1784,7 +1784,8 @@ async function rpc(fn, args) {
 
 async function netBoot() {
   if (LABMODE) {
-    labInit(); sbc = labClient(); document.body.classList.add('online', 'lab');
+    if (!labRestore()) labInit(); sbc = labClient(); document.body.classList.add('online', 'lab');
+    setInterval(labSave, 5000); document.addEventListener('visibilitychange', labSave);
     $('build').textContent = 'Test lab: nothing here touches the real game'; $('labbar').hidden = false; document.body.classList.add('lab'); buildLabPanel();
     await netRefresh(true);
     setInterval(labTick, 1000);
@@ -2268,8 +2269,8 @@ $('jphoto2').addEventListener('change', async e => {
 
 /* ---------- test lab: ?lab runs the whole game against a pretend server with bot players ---------- */
 const LABMODE = new URLSearchParams(location.search).has('lab');
-const LAB = { handler: null, lastWild: 0, opts: { bots: 3, botRate: 0, autoOrbs: true, truceTarget: 500, truceSecs: 12, duelMin: 3, duelMax: 20, botReactMin: 180, botReactMax: 450, botEarly: 0.1 } };
-const labNow = () => Date.now();
+const LAB = { handler: null, lastWild: 0, opts: { bots: 3, botRate: 0, lifelike: true, autoTruce: true, autoOrbs: true, truceTarget: 500, truceSecs: 12, duelMin: 3, duelMax: 20, botReactMin: 180, botReactMax: 450, botEarly: 0.1 } };
+const labNow = () => LAB.simT ?? Date.now();
 function labInit() {
   const now = labNow();
   LAB.g = { name: 'Test lab', code: 'LAB000', duration: 1440, started_at: null, deadline: null, truce: null, truce_at: null, truce_rate: null, cap: 1000, rate: 0, drain: 15, penalty: 50, stuck_hours: 0, immune_hours: 0, wild_hours: 0, quiet: false };
@@ -2287,7 +2288,7 @@ function labPend(p) {
   if (others.length && others.every(o => o.banked > p.banked) && p.banked < 0.9 * Math.min(...others.map(o => o.banked))) mult = 1.25;
   return Math.min(g.cap, p.base + g.rate * hrs * mult);
 }
-function labEvent(kind, actor, amount) { if (LAB.handler) setTimeout(() => LAB.handler({ new: { kind, actor, group_id: 'lab', amount: amount ?? null } }), 60); }
+function labEvent(kind, actor, amount) { if (LAB.mute) return; if (LAB.handler) setTimeout(() => LAB.handler({ new: { kind, actor, group_id: 'lab', amount: amount ?? null } }), 60); }
 const labCool = () => Math.min(900, Math.max(5, LAB.g.duration * 60 / 50));
 const labSeat = () => LAB.g.duration <= 10 ? 2.5 : LAB.g.duration <= 60 ? 2 : 1.5, labBell = () => LAB.g.duration <= 10 ? 4 : LAB.g.duration <= 60 ? 3.5 : 3;
 const labTiltSecs = () => Math.min(600, Math.max(15, LAB.g.duration * 60 / 20)), labTiltLeft = p => Math.max(0, ((p.tiltUntil || 0) - labNow()) / 1000);
@@ -2399,7 +2400,7 @@ const LABRPC = {
   set_duration({ p_minutes }) { LAB.g.duration = Math.max(5, Math.min(86400, p_minutes)); labSpeed(); labP('me').ready = false; },
   reset_to_lobby() { labReset(); },
   set_profile({ p_name, p_photo }) { const me = labP('me'); if (p_name) me.name = String(p_name).slice(0, 24); if (p_photo) me.photo = p_photo; },
-  leave_group() { labInit(); }, vapid_public() { return null; }, save_push() {},
+  leave_group() { try { localStorage.removeItem('orbLab'); } catch (e) {} labInit(); }, vapid_public() { return null; }, save_push() {},
   cash_in() { return labCashIn('me'); },
   finish_ball({ p_ball, p_seconds, p_wrong, p_bonus, p_drops }) {
     const p = labP('me'), g = LAB.g, b = LAB.balls.find(b => b.id === p_ball && b.target === 'me' && b.status === 'playing');
@@ -2456,7 +2457,9 @@ function labTick() {
       if (free.length) { const pickW = free.map(p => Math.random() * (labHot(p) ? 0.25 : 1)), k = pickW.indexOf(Math.min(...pickW)); labTarget(free[k].id, null, null); LAB.lastWild = now; }
     }
   }
-  if (LAB.opts.botRate > 0) for (const p of LAB.players) {
+  if (LAB.opts.autoTruce) labAutoTruce();
+  if (LAB.opts.lifelike) labBotsRun();
+  else if (LAB.opts.botRate > 0) for (const p of LAB.players) {
     if (p.id === 'me' || Math.random() >= LAB.opts.botRate / 60) continue;
     try {
       const r = labCashIn(p.id);
@@ -2465,6 +2468,79 @@ function labTick() {
           const ts = LAB.players.filter(o => o.id !== p.id); try { labFire(p.id, [ts[Math.floor(Math.random() * ts.length)].id], null, 0); } catch (e) {} }, 4000 + Math.random() * 8000); }
     } catch (e) {}
   }
+}
+/* ----- lifelike bots: personalities, phone-checking habits, sleep, and catch-up while you're away ----- */
+const BOTSTYLE = { patient: { lo: 0.75, hi: 1, every: 1.6 }, steady: { lo: 0.45, hi: 0.8, every: 1 }, eager: { lo: 0.15, hi: 0.45, every: 0.5 } };
+function labBotLife(p) {
+  if (!p.life) { const i = parseInt(String(p.id).replace('bot', '')) || 1;
+    p.life = { style: ['steady', 'patient', 'eager', 'steady'][(i - 1) % 4], next: 0, tgt: 0, bed: 22 + Math.random() * 1.5, wake: 6.5 + Math.random() * 1.5, solveAt: 0, cashes: 0, caught: 0 };
+    labBotPlan(p, true); }
+  return p.life;
+}
+// how long until a bot next looks at its phone: about 1/40 of the game on average (36 min in a day, 90 s in an hour, 15 s in 10 min)
+function labBotGap(p) { const d = LAB.g.duration * 60, mean = Math.min(2700, Math.max(4, d / 40)) * BOTSTYLE[p.life.style].every; let gap = mean * (0.35 + Math.random() * 1.3); if (d >= 86400 && Math.random() < 0.12) gap *= 4; return gap * 1000; }
+const labAsleep = (L, ms) => { const d = new Date(ms), h = d.getHours() + d.getMinutes() / 60; return h >= L.bed || h < L.wake; };
+function labBotPlan(p, first) {
+  const L = p.life, st = BOTSTYLE[L.style]; L.tgt = st.lo + Math.random() * (st.hi - st.lo);
+  let t = labNow() + labBotGap(p) * (first ? Math.random() : 1);
+  if (LAB.g.duration >= 1440 && labAsleep(L, t)) { const w = new Date(t); w.setHours(Math.floor(L.wake), Math.round((L.wake % 1) * 60), 0, 0); if (w.getTime() <= t) w.setDate(w.getDate() + 1); t = w.getTime() + Math.random() * 40 * 60000; }
+  L.next = t;
+}
+function labBotCheck(p) {
+  const L = labBotLife(p), g = LAB.g, pend = labPend(p), cap = g.cap; let act = false;
+  if (g.truce) { const tv = Math.min(g.truce * 3, g.truce_rate * (labNow() - g.truce_at) / 1000); act = tv >= g.truce ? Math.random() < (L.style === 'patient' ? 0.6 : 0.85) : (L.style === 'eager' && Math.random() < 0.15); }
+  else if (labHot(p)) act = Math.random() < (L.style === 'eager' ? 0.35 : 0.1);   // hot or tilted: mostly cool off
+  else if (pend >= L.tgt * cap) act = true;
+  else act = pend > cap * 0.1 && Math.random() < 0.05;                            // the odd impulse cash-in
+  if (act) { try { const r = labCashIn(p.id); L.cashes++;
+    if (r.caught) { L.caught++; L.ball = r.ball_id; L.solveAt = labNow() + (20 + Math.random() * 70) * 1000 * Math.min(1, g.duration / 60 + 0.2); } } catch (e) {} }
+  labBotPlan(p);
+  if (act && L.style === 'eager' && g.duration <= 60 && Math.random() < 0.3) L.next = labNow() + labBotGap(p) * 0.25;   // eager bots double-dip in short games
+}
+function labBotSolve(p) {
+  const L = p.life, b = LAB.balls.find(b => b.id === L.ball); L.solveAt = 0; if (!b || b.status !== 'playing') return;
+  b.status = 'solved'; p.base = 0; p.since = labNow(); p.can_fire = true; p.heat = 0; p.heatAt = labNow(); p.tiltUntil = 0;
+  const ts = LAB.players.filter(o => o.id !== p.id), lead = ts.slice().sort((a, c) => c.banked - a.banked)[0], t = Math.random() < 0.45 ? lead : ts[Math.floor(Math.random() * ts.length)];
+  try { labFire(p.id, [t.id], null, Math.round(Math.random() * 120)); } catch (e) {}
+}
+// runs every second: plays out every bot action that is due, in order, including any that fell due while the app was closed
+function labBotsRun() {
+  const real = Date.now(), bots = LAB.players.filter(p => p.id !== 'me'); bots.forEach(labBotLife);
+  const away = real - (LAB.lastRun || real) > 15000, sum = {}; LAB.lastRun = real;
+  for (let guard = 0; guard < 2000; guard++) {
+    let due = null;
+    for (const p of bots) { const L = p.life;
+      if (L.solveAt && L.solveAt <= real && (!due || L.solveAt < due.t)) due = { p, t: L.solveAt, k: 'solve' };
+      if (!L.solveAt && L.next <= real && (!due || L.next < due.t)) due = { p, t: L.next, k: 'check' }; }
+    if (!due) break;
+    LAB.simT = Math.min(due.t, real); if (away) LAB.mute = true;
+    const s = sum[due.p.name] = sum[due.p.name] || { c: 0, k: 0 }, c0 = due.p.life.cashes, k0 = due.p.life.caught;
+    if (due.k === 'solve') labBotSolve(due.p); else labBotCheck(due.p);
+    s.c += due.p.life.cashes - c0; s.k += due.p.life.caught - k0;
+    LAB.simT = null; LAB.mute = false;
+  }
+  if (away) { const parts = Object.entries(sum).filter(([, s]) => s.c).map(([n, s]) => n + ' cashed in ' + s.c + '×' + (s.k ? ' (caught ' + s.k + ')' : ''));
+    toast('While you were away', parts.length ? parts.join(', ') : 'Nobody cashed in.', true); netRefresh(); }
+}
+// truces start on their own, like the server: ~3 a game, not in the first minute, last 15% or quiet hours
+function labAutoTruce() {
+  const g = LAB.g, now = labNow(); if (g.truce || LAB.players.length < 2 || now < g.started_at + 60000 || now > g.deadline - g.duration * 60000 * 0.15) return;
+  if (g.duration >= 1440) { const h = new Date(now).getHours(); if (h >= 22 || h < 8) return; }
+  if (Math.random() >= Math.min(0.3, 3 / g.duration) / 60) return;
+  const top = Math.max(0, ...LAB.players.map(labPend));
+  g.truce = Math.round(Math.min(g.cap * 1.5, Math.max(150, top * (1.2 + Math.random() * 0.4))) / 10) * 10; g.truce_at = now; g.truce_rate = g.truce / (6 + Math.random() * 14); labEvent('truce', null);
+}
+// the lab saves itself, so a long test survives the phone closing the app
+function labSave() { if (!LAB.g) return; try { localStorage.setItem('orbLab', JSON.stringify({ g: LAB.g, players: LAB.players.map(p => Object.assign({}, p, { photo: null })), balls: LAB.balls, duels: LAB.duels, opts: LAB.opts, lastWild: LAB.lastWild, lastRun: LAB.lastRun || Date.now() })); } catch (e) {} }
+function labRestore() {
+  try { const v = JSON.parse(localStorage.getItem('orbLab') || 'null'); if (!v || !v.g || !v.players) return false;
+    Object.assign(LAB, { g: v.g, players: v.players, balls: v.balls || [], duels: (v.duels || []).filter(d => d.status === 'done'), lastWild: v.lastWild || 0, lastRun: v.lastRun }); Object.assign(LAB.opts, v.opts || {}, { lifelike: v.opts && v.opts.lifelike !== false }); return true; } catch (e) { return false; }
+}
+function labBotsLine() {
+  if (!LAB.opts.lifelike || !LAB.g || !LAB.g.started_at) return 'Bots wait for the game to start.';
+  const fmt = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s >= 3600 ? Math.floor(s / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm' : s >= 60 ? Math.floor(s / 60) + 'm' : s + 's'; };
+  return LAB.players.filter(p => p.id !== 'me').map(p => { const L = labBotLife(p), z = LAB.g.duration >= 1440 && labAsleep(L, Date.now());
+    return '<b>' + p.name + '</b> ' + L.style + ' · pot ' + Math.round(labPend(p)) + ' · ' + (L.solveAt ? 'playing the ball game' : (z ? 'asleep, ' : '') + 'looks in ' + fmt(L.next - Date.now())) + ' · cashed ' + L.cashes + '×'; }).join('<br>');
 }
 function labClient() {
   return {
@@ -2539,7 +2615,8 @@ const LABNEXT = {
 function labUpdateNext() {
   const g = LAB.g, left = g.started_at && g.deadline ? Math.max(0, g.deadline - labNow()) : null;
   const lt = left == null ? 'LAB' : 'LAB · ' + (left > 3600000 ? Math.floor(left / 3600000) + 'h' : left > 60000 ? Math.floor(left / 60000) + 'm' : Math.ceil(left / 1000) + 's');
-  if ($('labTime') && $('labTime').textContent !== lt) $('labTime').textContent = lt; const n = LABNEXT[labScene()]; if (n && $('labNext').textContent !== 'Next: ' + n[0] + ' ▶') $('labNext').textContent = 'Next: ' + n[0] + ' ▶'; }
+  if ($('labTime') && $('labTime').textContent !== lt) $('labTime').textContent = lt;
+  if ($('labBots') && $('labpanel').classList.contains('open')) { const bl = labBotsLine(); if ($('labBots').innerHTML !== bl) $('labBots').innerHTML = bl; } const n = LABNEXT[labScene()]; if (n && $('labNext').textContent !== 'Next: ' + n[0] + ' ▶') $('labNext').textContent = 'Next: ' + n[0] + ' ▶'; }
 function buildLabPanel() {
   const sl = (id, label, min, max, step, get, set, fmt) => ({ id, label, min, max, step, get, set, fmt: fmt || (v => v) });
   const DURS2 = [[5, '5 min'], [10, '10 min'], [60, '1 hour'], [1440, '1 day'], [4320, '3 days'], [10080, '7 days']];
@@ -2552,7 +2629,7 @@ function buildLabPanel() {
     sl('penalty', 'Wrong-spot penalty', 0, 500, 10, () => LAB.g.penalty, v => { LAB.g.penalty = v; }),
     sl('bots', 'Bot players', 1, 4, 1, () => LAB.opts.bots, v => { LAB.opts.bots = v; const keep = LAB.players.slice(0, 1 + v); const names = ['You', 'Ana', 'Ben', 'Cal', 'Dee'];
       while (keep.length < 1 + v) { const i = keep.length; keep.push({ id: 'bot' + i, name: names[i], photo: null, banked: 0, base: 0, since: labNow(), ready: true, can_fire: false, inventory: {}, immune: 0, streak: 0 }); } LAB.players = keep; }),
-    sl('botRate', 'Bot cash-ins per minute (each)', 0, 20, 1, () => LAB.opts.botRate, v => { LAB.opts.botRate = v; }),
+    sl('botRate', 'Fixed bot cash-ins per minute (lifelike bots off)', 0, 20, 1, () => LAB.opts.botRate, v => { LAB.opts.botRate = v; }),
     sl('tt', 'Truce target', 100, 2000, 10, () => LAB.opts.truceTarget, v => { LAB.opts.truceTarget = v; }),
     sl('ts', 'Truce climb (seconds)', 3, 20, 1, () => LAB.opts.truceSecs, v => { LAB.opts.truceSecs = v; }),
     sl('dmin', 'Duel: shortest wait for DRAW (s)', 1, 20, 1, () => LAB.opts.duelMin, v => { LAB.opts.duelMin = Math.min(v, LAB.opts.duelMax); }),
@@ -2570,6 +2647,9 @@ function buildLabPanel() {
     '<h2 style="margin-top:14px">Modifiers for the ball game and the board</h2><div class="btns" id="labMods">' + Object.entries(MODS).map(([k, m]) => '<button data-m="' + k + '">' + m.n + '</button>').join('') + '</div>' +
     '<h2 style="margin-top:14px">Game length</h2><p>Sets every speed the way the real server does.</p><div class="btns" id="labDur">' + DURS2.map(([m, l]) => '<button data-d="' + m + '">' + l + '</button>').join('') + '</div>' +
     '<label class="tog"><input type="checkbox" id="labAuto" checked> Orbs drop on players automatically</label>' +
+    '<label class="tog"><input type="checkbox" id="labLife"> Lifelike bots: personalities, check their phones now and then, sleep at night</label>' +
+    '<label class="tog"><input type="checkbox" id="labTruce"> Truces start on their own</label>' +
+    '<p id="labBots" style="font-size:13px;line-height:1.5"></p><div class="btns"><button id="labOver">Start the lab over</button></div>' +
     '<h2 style="margin-top:14px">Numbers</h2><div id="labVars">' + VARS.map(v => '<div class="row"><label for="lv_' + v.id + '">' + v.label + '</label><output id="lo_' + v.id + '"></output><input type="range" id="lv_' + v.id + '" min="' + v.min + '" max="' + v.max + '" step="' + v.step + '"></div>').join('') + '</div>' +
     '<div class="btns"><button id="labPhys">Ball physics settings</button></div>';
   const sync = () => { for (const v of VARS) { const val = v.get(); if (document.activeElement !== $('lv_' + v.id)) $('lv_' + v.id).value = val; $('lo_' + v.id).textContent = val; }
@@ -2580,6 +2660,10 @@ function buildLabPanel() {
   $('labMods').addEventListener('click', e => { const k = e.target.dataset && e.target.dataset.m; if (!k) return; labMods.has(k) ? labMods.delete(k) : labMods.add(k); sync(); });
   $('labDur').addEventListener('click', e => { const d = e.target.dataset && e.target.dataset.d; if (!d) return; LAB.g.duration = Number(d); labSpeed(); if (LAB.g.started_at) LAB.g.deadline = LAB.g.started_at + LAB.g.duration * 60000; sync(); netRefresh().catch(() => {}); });
   $('labAuto').addEventListener('change', e => { LAB.opts.autoOrbs = e.target.checked; });
+  $('labAuto').checked = LAB.opts.autoOrbs !== false; $('labLife').checked = !!LAB.opts.lifelike; $('labTruce').checked = !!LAB.opts.autoTruce;
+  $('labLife').addEventListener('change', e => { LAB.opts.lifelike = e.target.checked; LAB.lastRun = Date.now(); });
+  $('labTruce').addEventListener('change', e => { LAB.opts.autoTruce = e.target.checked; });
+  $('labOver').addEventListener('click', async () => { try { localStorage.removeItem('orbLab'); } catch (e) {} labInit(); labCloseAll(); await netRefresh(); });
   if ($('drawer').prepend) { const d = $('drawer'), bar = document.createElement('div'); bar.className = 'labtop';
     bar.innerHTML = '<b class="grow">Ball physics</b><button id="physBack">Lab</button><button class="x" id="physX" aria-label="Close">✕</button>'; d.prepend(bar);
     $('physX').onclick = () => d.classList.remove('open'); $('physBack').onclick = () => { d.classList.remove('open'); sync(); $('labpanel').classList.add('open'); };
