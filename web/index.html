@@ -57,7 +57,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .card .big{font-size:44px;font-weight:800;color:var(--ink);margin:10px 0}
 .help{position:fixed;left:12px;right:12px;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;color:var(--dim);font-size:14px;pointer-events:none;transition:opacity .5s}
 #msg{position:fixed;top:40%;left:0;right:0;text-align:center;font:400 34px Bungee,Rubik,sans-serif;text-shadow:0 0 12px #ff4a3a,0 3px 0 #3a0a06;color:#ffb3a8;pointer-events:none;opacity:0;transition:opacity .3s}
-.pegui{position:fixed;top:0;left:0;right:0;padding:max(12px,env(safe-area-inset-top)) 16px 14px;text-align:center;display:none;background:linear-gradient(#0b2229 75%,#0b222900)}
+.pegui{position:fixed;top:0;left:0;right:0;padding:max(12px,env(safe-area-inset-top)) 16px 14px;text-align:center;display:none;background:linear-gradient(#14040e 70%,#14040e00);color:#f3e6ff;pointer-events:none}
+.pegui .btns{pointer-events:auto}.pegui b{color:#ffd166}.pegui button{background:#1e0a1ed9;border-color:#36e0ff88;color:#dff8ff;border-radius:999px}
 .pegui.show{display:block}.pegui p{margin:2px 0 8px;font-size:17px}.pegui .btns{justify-content:center;margin-top:6px}
 .chip.bf{border-color:var(--coral);color:var(--coral)}
 .photos{display:flex;flex-wrap:wrap;gap:8px}.photos label{cursor:pointer;background:var(--wall);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 12px;display:flex;align-items:center;font-weight:600;font-size:15px}
@@ -572,13 +573,13 @@ let pts=null;
 cv.addEventListener('pointerdown',e=>{
   ensureAudio();
   if(mode==='pot'){potTap(e.clientX,e.clientY);return}
-  if(mode==='peg'){pegDown(e.clientX,e.clientY);return}
+  if(mode==='peg'){try{cv.setPointerCapture(e.pointerId)}catch(_){}pegDown(e.clientX,e.clientY);return}
   if(placing){const t=pick(e.clientX,e.clientY);if(t){tile=t;saveTile();tileFlick=0;tileNext=performance.now()/1000+S.tileJump;flash('Tile placed')}placing=false;$('help').style.opacity=0;return}
   if(done)return;const p=proj();
   if(Math.hypot(e.clientX-p.x,e.clientY-p.y)>p.r*1.4)return;
   pts=[{x:e.clientX,y:e.clientY,t:performance.now()}];cv.setPointerCapture(e.pointerId);$('help').style.opacity=0;
 });
-cv.addEventListener('pointermove',e=>{if(pts){pts.push({x:e.clientX,y:e.clientY,t:performance.now()});if(pts.length>30)pts.splice(1,1)}});
+cv.addEventListener('pointermove',e=>{if(mode==='peg'){pegMove(e.clientX,e.clientY);return}if(pts){pts.push({x:e.clientX,y:e.clientY,t:performance.now()});if(pts.length>30)pts.splice(1,1)}});
 cv.addEventListener('pointerup',e=>{
   if(mode==='peg'){pegUp();return}
   if(!pts)return;const a=pts[0],z=pts[pts.length-1];const p=proj();
@@ -688,99 +689,130 @@ function drawFace(i,x,y,r,wince){
 }
 
 /* ---------- peggle board ---------- */
-const RB=6,RP=3.5,CHUTES=4,GRAV=950,MINGAP=24;
-function pg(){const chuteY=Math.max(140,H*0.15);return{chuteY,pinTop:chuteY+50,laneTop:H-190,floor:H-110,faceY:H-60}}
+const RB=7,RP=7.5,GRAV=950,PULLMAX=110;
+function pg(){return{laneTop:H-190,floor:H-110,faceY:H-60}}
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function makePins(nl){
-  const g=pg(),top=g.pinTop,bot=g.laneTop-30,pins=[],X0=14,X1=W-14;
-  const add=(x,y,o)=>{if(x<X0||x>X1||y<top||y>bot)return;if(pins.some(p=>(p.x-x)**2+(p.y-y)**2<MINGAP*MINGAP))return;pins.push(Object.assign({x,y,bx:x,by:y,h:-9,t:'n'},o||{}))};
-  const bands=Math.max(3,Math.round((bot-top)/140)),bh=(bot-top)/bands;
-  const shapes=['ring','smile','frown','wave','chevron','grid','spiral','diag'];
-  let spun=false;
-  for(let i=0;i<bands;i++){
-    const cy=top+bh*(i+.5),cx=W*(0.3+Math.random()*0.4),R=Math.min(W*0.28,bh*0.42),sh=shapes[Math.floor(Math.random()*shapes.length)];
-    if(sh==='ring'){const n=Math.max(6,Math.floor(2*Math.PI*R/(MINGAP+2))),spin=!spun&&Math.random()<.75,w=(Math.random()<.5?-1:1)*(0.4+Math.random()*0.5);if(spin)spun=true;
-      for(let k=0;k<n;k++){const a=k/n*Math.PI*2;add(cx+Math.cos(a)*R,cy+Math.sin(a)*R,spin?{rot:{cx,cy,r:R,a,w}}:null)}add(cx,cy)}
-    else if(sh==='smile'||sh==='frown'){const s=sh==='smile'?1:-1;for(let x=W*.06;x<=W*.94;x+=MINGAP+1){const u=(x-W/2)/(W/2);add(x,cy+s*(u*u-.5)*bh*.7)}}
-    else if(sh==='wave'){const f=1+Math.floor(Math.random()*2),ph=Math.random()*6,drift=Math.random()<.6?{amp:12+Math.random()*14,w:0.8+Math.random(),ph:Math.random()*6}:null;
-      for(let x=W*.05;x<=W*.95;x+=MINGAP+3)add(x,cy+Math.sin(x/W*Math.PI*2*f+ph)*bh*.3,drift?{drift}:null)}
-    else if(sh==='chevron'){const s=Math.random()<.5?1:-1;for(let x=W*.08;x<=W*.92;x+=MINGAP+1)add(x,cy+s*(Math.abs(x-W/2)/(W/2)-.5)*bh*.7)}
-    else if(sh==='grid'){const sx=MINGAP*1.7;for(let r=0;r<3;r++){const y=cy+(r-1)*bh*.3;for(let x=W*.1+(r%2)*sx/2;x<=W*.9;x+=sx)add(x,y)}}
-    else if(sh==='spiral'){for(let k=0;k<60;k++){const a=k*0.55,rr=8+k*R/40;if(rr>R*1.4)break;add(cx+Math.cos(a)*rr,cy+Math.sin(a)*rr*0.8)}}
-    else{const s=Math.random()<.5?1:-1;for(let k=0;k<14;k++){const u=k/13;add(W/2+s*(u-.5)*W*.8,cy+(u-.5)*bh*.8)}}
-  }
-  for(let k=0;k<400&&pins.length<200;k++)if(Math.random()<.12)add(X0+Math.random()*(X1-X0),top+Math.random()*(bot-top));
-  const fixed=shuffle(pins.filter(p=>!p.rot&&!p.drift));
-  fixed.slice(0,3).forEach(p=>p.t='gold');
-  if(fixed[3]&&Math.random()<.8)fixed[3].t='split';
-  return pins;
+/* ---------- the pinball Peggle board: shape and contents are random every time ----------
+   Dome top of random height, roundness and lean; launch lane with a plunger down the right; a flipper at the
+   end of the run on the left; diamonds, pop bumpers and chunky pegs placed so nothing can trap the ball. */
+function buildBoard(nl){
+  const g=pg(),L=10+Math.random()*10,RO=W-8,laneW=2*RB+12,sep=RO-laneW-4,top=Math.max(64,H*0.07)+Math.random()*24;
+  const ah=Math.min(H*0.3,W*(0.32+Math.random()*0.25)),base=top+ah,pw=1.5+Math.random()*1.4,skew=(Math.random()-.5)*0.7;
+  const arch=[],N=40;
+  for(let i=0;i<=N;i++){const u=1-2*i/N,us=Math.max(-1,Math.min(1,u+skew*(1-u*u)*0.5)),k=Math.pow(Math.max(0,1-Math.pow(Math.abs(us),pw)),1/pw);
+    arch.push([L+(RO-L)*(u+1)/2,base-ah*k])}
+  const archY=x=>{for(let i=0;i<arch.length-1;i++){const[a,b]=arch[i],[c,d]=arch[i+1];if((x<=a&&x>=c)||(x>=a&&x<=c)){const t=(x-a)/((c-a)||1);return b+(d-b)*t}}return base};
+  const sepTop=base+10+Math.random()*30,fl={px:L+7,py:base+34+Math.random()*60,len:54,rest:0.5,up:-0.55,a:0.5,w:0,t:-9};
+  const walls=[];const seg=(ax,ay,bx,by,e)=>walls.push({ax,ay,bx,by,e});
+  seg(L,g.floor+4,L,base,0.5);
+  for(let i=arch.length-1;i>0;i--)seg(arch[i][0],arch[i][1],arch[i-1][0],arch[i-1][1],0.15);
+  seg(RO,base,RO,g.floor+80,0.4);seg(sep,sepTop,sep,g.floor+4,0.5);
+  const lw=(sep-L)/nl,dividers=[];for(let k=1;k<nl;k++)dividers.push(L+k*lw);
+  // contents
+  const okAt=(x,y,m)=>x>L+m&&x<sep-m&&y<g.laneTop-34-m*0.3&&y>archY(x)+m&&Math.hypot(x-fl.px-30,y-fl.py-10)>70+m*0.3;
+  const bumpers=[],diamonds=[],pins=[];
+  const far=(x,y,d)=>bumpers.every(b=>Math.hypot(b.x-x,b.y-y)>b.r+d)&&diamonds.every(q=>Math.hypot(q.x-x,q.y-y)>q.hh+d)&&pins.every(p=>Math.hypot(p.x-x,p.y-y)>d);
+  const nb=2+Math.floor(Math.random()*2);for(let k=0;k<300&&bumpers.length<nb;k++){const r=16+Math.random()*4,x=L+Math.random()*(sep-L),y=base-ah*0.3+Math.random()*(g.laneTop-base);
+    if(okAt(x,y,r+34)&&far(x,y,r+60))bumpers.push({x,y,r,hit:-9})}
+  const nd=4+Math.floor(Math.random()*5);for(let k=0;k<400&&diamonds.length<nd;k++){const hw=8+Math.random()*4,hh=17+Math.random()*7,x=L+Math.random()*(sep-L),y=base-ah*0.3+Math.random()*(g.laneTop-base);
+    if(okAt(x,y,hh+26)&&far(x,y,hh+34)){const rot=(Math.random()-.5)*0.7,pts=[[0,-hh],[hw,0],[0,hh],[-hw,0]].map(([a,b])=>[x+a*Math.cos(rot)-b*Math.sin(rot),y+a*Math.sin(rot)+b*Math.cos(rot)]);diamonds.push({x,y,hw,hh,rot,pts})}}
+  const addPeg=(x,y)=>{if(okAt(x,y,RP+20)&&far(x,y,29))pins.push({x,y,t:'n',hit:0})};
+  for(let a=0;a<1+Math.floor(Math.random()*2);a++){const cx=L+(sep-L)*(0.25+Math.random()*0.5),cy=base+(g.laneTop-base)*(0.2+Math.random()*0.6),R=50+Math.random()*60,a0=Math.random()*6,span=1.5+Math.random()*2.5;
+    for(let t=0;t<span;t+=31/R)addPeg(cx+Math.cos(a0+t)*R,cy+Math.sin(a0+t)*R*0.8)}
+  for(let k=0;k<900&&pins.length<48;k++)addPeg(L+Math.random()*(sep-L),top+Math.random()*(g.laneTop-top));
+  const sh=shuffle(pins.slice());sh.slice(0,3).forEach(p=>p.t='gold');if(sh[3]&&Math.random()<.8)sh[3].t='split';
+  return{L,RO,sep,sepTop,top,base,ah,arch,archY,walls,lw,dividers,fl,bumpers,diamonds,pins,plX:(sep+RO)/2,plTop:g.floor-12,id:Math.random()};
 }
 function openPeg(mod){
   mode='peg';$('win').classList.remove('show');$('potui').classList.remove('show');document.querySelector('.hud').style.display='none';$('help').style.opacity=0;
   const n=Math.max(2,Math.min(5,S.players|0)),slots=[];for(let i=1;i<n;i++)slots.push(i);
   if(armed)slots.push(0);shuffle(slots);
-  peg={mod,slots,balls:[],dropped:false,hold:null,chute:-1,result:null,resT:0,pins:makePins(slots.length),lastPing:0,pts:0,floats:[]};
-  $('pegui').innerHTML='<p><b>Pick a chute.</b> Tap to tease the ball out, hold to charge a powerful drop'+(mod?' · carrying '+MODS[mod].n:'')+'</p>';$('pegui').classList.add('show');
+  const B=buildBoard(slots.length);
+  peg={mod,slots,B,pins:B.pins,balls:[{x:B.plX,y:B.plTop-RB,vx:0,vy:0,done:false,still:0,inPlay:false,onPl:true,trail:[]}],dropped:false,pull:null,result:null,resT:0,lastPing:0,pts:0,floats:[],launches:0};
+  $('pegui').innerHTML='<p><b>Drag down</b> anywhere to pull the plunger, let go to launch'+(mod?' · carrying '+MODS[mod].n:'')+'</p>';$('pegui').classList.add('show');
 }
-function chargeAt(d){const ph=(d/1.1)%2;return ph<1?ph:2-ph}
+const onPlunger=()=>peg&&peg.balls.some(b=>b.onPl);
 function pegDown(x,y){
-  if(!peg||peg.dropped)return;const g=pg();if(y>g.pinTop+40)return;
-  peg.chute=Math.max(0,Math.min(CHUTES-1,Math.floor(x/(W/CHUTES))));peg.hold=performance.now();
+  if(!peg||peg.result)return;const B=peg.B,g=pg();
+  // while the ball waits, a drag down anywhere pulls the plunger (the knob is too near the bottom edge to grab)
+  if(onPlunger()){peg.pull={y0:y,f:0,max:Math.max(70,Math.min(150,H-y-14))};return}
+  if(peg.balls.some(b=>b.inPlay&&!b.done))pegFlip();
 }
+function pegMove(x,y){if(peg&&peg.pull&&peg.pull.y0!=null)peg.pull.f=Math.max(0,Math.min(1,(y-peg.pull.y0)/(peg.pull.max||PULLMAX)))}
 function pegUp(){
-  if(!peg||peg.hold===null||peg.dropped)return;
-  const d=(performance.now()-peg.hold)/1000,g=pg(),tease=d<0.2,pw=tease?0:chargeAt(d);
-  peg.balls=[{x:(peg.chute+.5)*W/CHUTES+(Math.random()-.5)*6,y:g.chuteY+10,vx:(Math.random()-.5)*(tease?20:60),vy:tease?40:150+pw*1500,done:false,still:0}];
-  peg.dropped=true;peg.hold=null;peg.power=pw;
-  $('pegui').innerHTML='<p>'+(tease?'Teasing it out…':'Power '+Math.round(pw*100)+'%!')+'</p>';
-  if(!tease&&pw>0.9){shake=0.2;navigator.vibrate&&navigator.vibrate(60)}
+  if(!peg||!peg.pull)return;const f=peg.pull.f;peg.pull=null;if(f<0.06)return;
+  const B=peg.B,need=Math.sqrt(2*GRAV*Math.max(50,B.plTop-B.top))*1.04,v=need*(0.72+f*0.75);
+  for(const b of peg.balls)if(b.onPl){b.onPl=false;b.vy=-v;b.vx=0}
+  peg.launches++;thwackLaunch(f);if(f>0.92){shake=0.15;navigator.vibrate&&navigator.vibrate(40)}
 }
+function pegAutoLaunch(f){if(!peg||!onPlunger())return;peg.pull={f};pegUp()}
+function pegFlip(){const F=peg.B.fl,now=performance.now()/1000;if(now-F.t<0.22)return;F.t=now;flipSound()}
+function thwackLaunch(f){noiseBurst(0.15,600+f*1400,200,0.25+f*0.2)}
+function flipSound(){if(!ac)return;try{const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.setValueAtTime(220,t);o.frequency.exponentialRampToValueAtTime(110,t+0.06);
+  g.gain.setValueAtTime(0.06,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.08);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+0.09)}catch(e){}}
+function bumpSound(){if(!ac)return;try{const t=ac.currentTime;for(const[f,v]of[[660,0.09],[990,0.05]]){const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*1.5,t+0.05);
+  g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.18);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+0.2)}}catch(e){}}
 function ping(f){if(!ac)return;const t=ac.currentTime;if(t-peg.lastPing<0.035)return;peg.lastPing=t;
   try{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f||900+Math.random()*700;
     g.gain.setValueAtTime(0.08,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.12);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+0.13)}catch(e){}}
-function collideCapsule(b,x,y1,y2,r){
-  const cy=Math.max(y1,Math.min(y2,b.y)),dx=b.x-x,dy=b.y-cy,d=Math.hypot(dx,dy);
-  if(d<RB+r&&d>0){const nx=dx/d,ny=dy/d;b.x=x+nx*(RB+r);b.y=cy+ny*(RB+r);const vn=b.vx*nx+b.vy*ny;if(vn<0){b.vx-=1.5*vn*nx;b.vy-=1.5*vn*ny}}
+// ball against a capsule segment (optionally moving, for the flipper); returns true on contact
+function hitSeg(b,ax,ay,bx,by,r,e,vx,vy){
+  const dx=bx-ax,dy=by-ay,l2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((b.x-ax)*dx+(b.y-ay)*dy)/l2)),cx=ax+t*dx,cy=ay+t*dy,ex=b.x-cx,ey=b.y-cy,d=Math.hypot(ex,ey);
+  if(d>=RB+r||d<1e-6)return false;const nx=ex/d,ny=ey/d;b.x=cx+nx*(RB+r);b.y=cy+ny*(RB+r);
+  const rel=(b.vx-(vx||0))*nx+(b.vy-(vy||0))*ny;if(rel<0){b.vx-=(1+e)*rel*nx;b.vy-=(1+e)*rel*ny}return true;
 }
 function pegStep(dt){
   if(!peg)return;
-  const g=pg(),nl=peg.slots.length,lw=W/nl,now=performance.now()/1000,h=dt/5;
-  for(const p of peg.pins){
-    if(p.rot){p.rot.a+=p.rot.w*dt;p.x=p.rot.cx+Math.cos(p.rot.a)*p.rot.r;p.y=p.rot.cy+Math.sin(p.rot.a)*p.rot.r}
-    else if(p.drift)p.x=p.bx+Math.sin(now*p.drift.w+p.drift.ph)*p.drift.amp;
-  }
+  const g=pg(),B=peg.B,nl=peg.slots.length,now=performance.now()/1000,SUB=8,h=dt/SUB,F=B.fl;
   for(const f of peg.floats){f.age+=dt;f.y-=30*dt}peg.floats=peg.floats.filter(f=>f.age<1.2);
+  peg.pins=peg.pins.filter(p=>!p.hit||now-p.hit<0.3);
+  // flipper: snaps up when tapped, falls back after a moment
+  const tgt=now-F.t<0.16?F.up:F.rest,olda=F.a;F.a+=(tgt-F.a)*Math.min(1,dt*(tgt===F.up?40:14));F.w=(F.a-olda)/Math.max(dt,1e-3);
   if(peg.result)return;
-  const born=[];
+  const born=[],tipX=()=>F.px+Math.cos(F.a)*F.len,tipY=()=>F.py+Math.sin(F.a)*F.len;
   for(const b of peg.balls){
     if(b.done)continue;
-    for(let s=0;s<5&&!b.done;s++){
+    if(b.onPl){b.x=B.plX;b.y=B.plTop+(peg.pull?peg.pull.f*40:0)-RB;b.vx=b.vy=0;continue}
+    for(let s=0;s<SUB&&!b.done;s++){
       b.vy+=GRAV*h;b.x+=b.vx*h;b.y+=b.vy*h;
-      for(const p of peg.pins){const dx=b.x-p.x,dy=b.y-p.y,d=Math.hypot(dx,dy);
+      for(const w of B.walls)hitSeg(b,w.ax,w.ay,w.bx,w.by,3,w.e);
+      if(b.inPlay)hitSeg(b,B.sep,B.sepTop,B.RO,B.sepTop,2,0.3); // one-way gate over the launch lane
+      for(const x of B.dividers)hitSeg(b,x,g.laneTop,x,g.floor,4,0.5);
+      // flipper: the contact point moves with the paddle
+      {const tx=tipX(),ty=tipY(),dx=tx-F.px,dy=ty-F.py,l2=dx*dx+dy*dy,t=Math.max(0,Math.min(1,((b.x-F.px)*dx+(b.y-F.py)*dy)/l2)),rx=dx*t,ry=dy*t;
+        if(hitSeg(b,F.px,F.py,tx,ty,5,0.35,-ry*F.w,rx*F.w)&&Math.abs(F.w)>2)ping(330)}
+      for(const q of B.diamonds)for(let k=0;k<4;k++){const[a,c]=q.pts[k],[d,e2]=q.pts[(k+1)%4];if(hitSeg(b,a,c,d,e2,1.5,0.8)&&now-(q.hit||0)>0.1){q.hit=now;ping(1200+Math.random()*300)}}
+      for(const u of B.bumpers){const dx=b.x-u.x,dy=b.y-u.y,d=Math.hypot(dx,dy);
+        if(d<RB+u.r&&d>0){const nx=dx/d,ny=dy/d;b.x=u.x+nx*(RB+u.r);b.y=u.y+ny*(RB+u.r);const vn=b.vx*nx+b.vy*ny;b.vx+=(560-vn)*nx;b.vy+=(560-vn)*ny;
+          if(now-u.hit>0.08){u.hit=now;bumpSound();navigator.vibrate&&navigator.vibrate(15)}}}
+      for(const p of peg.pins){if(p.hit)continue;const dx=b.x-p.x,dy=b.y-p.y,d=Math.hypot(dx,dy);
         if(d<RB+RP&&d>0){const nx=dx/d,ny=dy/d;b.x=p.x+nx*(RB+RP);b.y=p.y+ny*(RB+RP);const vn=b.vx*nx+b.vy*ny;
-          if(vn<0){b.vx-=1.5*vn*nx;b.vy-=1.5*vn*ny;b.vx+=-ny*(Math.random()-.5)*30;b.vy+=nx*(Math.random()-.5)*30;
-            if(p.t==='gold'){p.t='n';peg.pts+=50;peg.floats.push({x:p.x,y:p.y-10,t:'+50',c:'#ffd166',age:0});ping(1568);navigator.vibrate&&navigator.vibrate(25)}
-            else if(p.t==='split'){p.t='n';peg.floats.push({x:p.x,y:p.y-10,t:'SPLIT!',c:'#c9a7ff',age:0});ping(523);
-              if(peg.balls.length+born.length<3)born.push({x:b.x,y:b.y,vx:-b.vx-40*Math.sign(b.vx||1),vy:b.vy,done:false,still:0})}
-            else if(now-p.h>0.12)ping();
-            p.h=now}}}
-      if(b.x<RB){b.x=RB;b.vx=Math.abs(b.vx)*0.6}if(b.x>W-RB){b.x=W-RB;b.vx=-Math.abs(b.vx)*0.6}
-      for(let k=1;k<nl;k++)collideCapsule(b,k*lw,g.laneTop,g.floor,3);
-      if(b.y>g.floor-RB){b.y=g.floor-RB;b.vy=-Math.abs(b.vy)*0.3;b.vx*=0.9;
-        if(b.y>g.laneTop){b.done=true;b.lane=Math.max(0,Math.min(nl-1,Math.floor(b.x/lw)))}}
+          if(vn<0){b.vx-=1.7*vn*nx;b.vy-=1.7*vn*ny;b.vx+=-ny*(Math.random()-.5)*30;b.vy+=nx*(Math.random()-.5)*30}
+          p.hit=now;
+          if(p.t==='gold'){peg.pts+=50;peg.floats.push({x:p.x,y:p.y-12,t:'+50',c:'#ffd166',age:0});ping(1568);navigator.vibrate&&navigator.vibrate(25)}
+          else if(p.t==='split'){peg.floats.push({x:p.x,y:p.y-12,t:'SPLIT!',c:'#c9a7ff',age:0});ping(523);
+            if(peg.balls.length+born.length<3)born.push({x:b.x,y:b.y,vx:-b.vx-40*Math.sign(b.vx||1),vy:b.vy,done:false,still:0,inPlay:true,trail:[]})}
+          else ping(700+Math.random()*900)}}
+      const sp=Math.hypot(b.vx,b.vy);if(sp>2000){b.vx*=2000/sp;b.vy*=2000/sp}
+      // leaving the lane puts the ball in play; dropping back down the lane puts it back on the plunger
+      if(!b.inPlay&&b.x<B.sep-RB){b.inPlay=true;if(!peg.dropped){peg.dropped=true;$('pegui').innerHTML='<p>Tap anywhere to flip'+(peg.mod?' · carrying '+MODS[peg.mod].n:'')+'</p>'}}
+      if(!b.inPlay&&b.x>B.sep&&b.vy>0&&b.y>=B.plTop-RB){b.onPl=true;b.y=B.plTop-RB;b.vx=b.vy=0;break}
+      if(b.inPlay&&b.y>g.floor-RB){b.y=g.floor-RB;b.vy=-Math.abs(b.vy)*0.3;b.vx*=0.9;
+        if(b.y>g.laneTop){b.done=true;b.lane=Math.max(0,Math.min(nl-1,Math.floor((b.x-B.L)/B.lw)))}}
     }
-    const sp=Math.hypot(b.vx,b.vy);b.still=sp<15?b.still+dt:0;
-    if(b.still>0.8){b.vx=(Math.random()-.5)*160;b.vy=-120;b.still=0}
+    b.trail.unshift([b.x,b.y]);if(b.trail.length>6)b.trail.pop();
+    const sp=Math.hypot(b.vx,b.vy);b.still=b.inPlay&&sp<15?b.still+dt:0;
+    if(b.still>0.8){b.vx=(Math.random()-.5)*200;b.vy=-160;b.still=0}
   }
   peg.balls.push(...born);
   if(peg.dropped&&peg.balls.length&&peg.balls.every(b=>b.done))finish();
 }
 function finish(){
-  const lanes=[...new Set(peg.balls.map(b=>b.lane))],who=lanes.map(l=>peg.slots[l]),g=pg(),lw=W/peg.slots.length;
+  const lanes=[...new Set(peg.balls.map(b=>b.lane))],who=lanes.map(l=>peg.slots[l]),g=pg(),B=peg.B;
   peg.result=lanes;peg.resT=performance.now()/1000;
   const cols=['#ff6b57','#ffd166','#5fe0b0','#6ec3ff','#ff8fd1','#ffffff'];
   for(const l of lanes)for(let i=0;i<90;i++){const a=-Math.PI/2+(Math.random()-.5)*2.4,sp=300+Math.random()*650;
-    parts.push({x:(l+.5)*lw,y:g.faceY,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,w:4+Math.random()*7,h:3+Math.random()*4,c:cols[i%6],rot:Math.random()*6,vr:(Math.random()-.5)*20,life:1.6+Math.random()*0.9,age:0})}
+    parts.push({x:B.L+(l+.5)*B.lw,y:g.faceY,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,w:4+Math.random()*7,h:3+Math.random()*4,c:cols[i%6],rot:Math.random()*6,vr:(Math.random()-.5)*20,life:1.6+Math.random()*0.9,age:0})}
   const bf=who.includes(0),names=who.map(w=>w===0?'You':NAMES[w]);
   pops.push({t:bf?'BACKFIRE!':who.length>1?'DOUBLE TROUBLE':"YOU'RE IT",col:bf?'#ff6b57':'#ffd166',c:names.join(' + '),sub:peg.mod?'Carrying '+MODS[peg.mod].n:'',age:0});
   navigator.vibrate&&navigator.vibrate(bf?[200,80,200]:[40,40,140]);popSound();
@@ -793,55 +825,119 @@ function finish(){
   $('pgPot').onclick=goPot;
   if(ONLINE)fireOnline(who);
 }
+/* ---------- drawing: static board art is pre-rendered per board, sprites for pegs ---------- */
+const PEGART={id:null,c:null,neon:null,spr:null};
+function pegSprites(){
+  if(PEGART.spr&&PEGART.sprDPR===DPR)return PEGART.spr;const mk=(c0,c1,c2,glow)=>{const s=(RP+7)*2,[c,x]=vegCanvas(s,s),m=s/2;
+    if(glow){const gl=x.createRadialGradient(m,m,RP*0.6,m,m,m);gl.addColorStop(0,glow+'88');gl.addColorStop(1,glow+'00');x.fillStyle=gl;x.fillRect(0,0,s,s)}
+    x.fillStyle='#00000066';x.beginPath();x.arc(m+1,m+1.6,RP,0,7);x.fill();
+    const g=x.createRadialGradient(m-RP*0.35,m-RP*0.4,RP*0.1,m,m,RP);g.addColorStop(0,c0);g.addColorStop(0.45,c1);g.addColorStop(1,c2);x.fillStyle=g;x.beginPath();x.arc(m,m,RP,0,7);x.fill();
+    x.strokeStyle='#ffffff55';x.lineWidth=1;x.stroke();x.fillStyle='#ffffffcc';x.beginPath();x.ellipse(m-RP*0.32,m-RP*0.4,RP*0.32,RP*0.18,-0.6,0,7);x.fill();return c};
+  PEGART.spr={n:mk('#f2fdff','#36c9ff','#0b4a7a','#36c9ff'),gold:mk('#fff9dc','#ffd166','#9a5c0c','#ffd166'),split:mk('#f6eaff','#b44fff','#3e1270','#c98fff'),flash:mk('#ffffff','#ffffff','#ffd6ec','#ffffff')};PEGART.sprDPR=DPR;return PEGART.spr;
+}
+function pegBuildArt(){
+  const B=peg.B,g=pg();vegSprites();
+  const outline=x=>{x.beginPath();x.moveTo(B.L,g.floor+4);x.lineTo(B.L,B.base);for(let i=B.arch.length-1;i>=0;i--)x.lineTo(B.arch[i][0],B.arch[i][1]);x.lineTo(B.RO,g.floor+4);x.closePath()};
+  const[c,x]=vegCanvas(W,H);
+  x.fillStyle='#14040e';x.fillRect(0,0,W,H);
+  outline(x);x.save();x.clip();
+  {const gr=x.createLinearGradient(0,B.top,0,g.floor);gr.addColorStop(0,'#3a0c2e');gr.addColorStop(1,'#1a0614');x.fillStyle=gr;x.fillRect(0,0,W,H)}
+  if(VEG.art){const a=VEG.art,s=Math.max(W/a.width,H/a.height);x.globalAlpha=0.32;x.drawImage(a,(W-a.width*s)/2,(H-a.height*s)/2,a.width*s,a.height*s);x.globalAlpha=1}
+  {const v=x.createRadialGradient(W/2,H*0.45,20,W/2,H*0.45,H*0.7);v.addColorStop(0,'#14040e00');v.addColorStop(1,'#14040ecc');x.fillStyle=v;x.fillRect(0,0,W,H)}
+  // launch lane: a darker channel
+  x.fillStyle='#0c0208cc';x.fillRect(B.sep,B.sepTop-4,B.RO-B.sep,g.floor+90-B.sepTop);
+  x.restore();
+  // drop-zone floor and the area under the board
+  x.fillStyle='#2a0716';x.fillRect(B.L,g.floor,B.sep-B.L,H-g.floor);
+  {const gr=x.createLinearGradient(0,g.laneTop,0,g.floor);gr.addColorStop(0,'#ff4fa300');gr.addColorStop(1,'#ff4fa322');x.fillStyle=gr;x.fillRect(B.L,g.laneTop,B.sep-B.L,g.floor-g.laneTop)}
+  // chrome-gold rails
+  const rail=(path,w)=>{x.lineCap='round';x.lineJoin='round';x.strokeStyle='#5a3a10';x.lineWidth=w+3;path();x.stroke();
+    const gr=x.createLinearGradient(0,0,W,H);gr.addColorStop(0,'#fff1c0');gr.addColorStop(.5,'#c8902e');gr.addColorStop(1,'#ffe9a8');x.strokeStyle=gr;x.lineWidth=w;path();x.stroke();
+    x.strokeStyle='#fffbe888';x.lineWidth=1.2;path();x.stroke()};
+  rail(()=>{x.beginPath();x.moveTo(B.L,g.floor+4);x.lineTo(B.L,B.base);for(let i=B.arch.length-1;i>=0;i--)x.lineTo(B.arch[i][0],B.arch[i][1]);x.lineTo(B.RO,g.floor+80)},6);
+  rail(()=>{x.beginPath();x.moveTo(B.sep,B.sepTop);x.lineTo(B.sep,g.floor+4)},5);
+  // floor bar under the faces
+  {const gr=x.createLinearGradient(0,g.floor,0,g.floor+6);gr.addColorStop(0,'#fff1c0');gr.addColorStop(1,'#8a5a12');x.fillStyle=gr;x.fillRect(B.L,g.floor,B.sep-B.L,5)}
+  // lane posts: gold with a bulb on top
+  for(const px of B.dividers){const gr=x.createLinearGradient(px-4,0,px+4,0);gr.addColorStop(0,'#8a5a12');gr.addColorStop(.5,'#fff1c0');gr.addColorStop(1,'#8a5a12');x.fillStyle=gr;x.fillRect(px-3,g.laneTop,6,g.floor-g.laneTop);
+    x.beginPath();x.moveTo(px-6,g.laneTop+4);x.lineTo(px,g.laneTop-10);x.lineTo(px+6,g.laneTop+4);x.closePath();x.fill()}
+  // diamonds: faceted pink gems with a gold rim
+  for(const q of B.diamonds){const[t,r,bm,l]=q.pts,cx=q.x,cy=q.y;
+    const facet=(a,b,col)=>{x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0],b[1]);x.lineTo(cx,cy);x.closePath();x.fillStyle=col;x.fill()};
+    x.fillStyle='#00000066';x.beginPath();q.pts.forEach(([a,b],i)=>i?x.lineTo(a+2,b+3):x.moveTo(a+2,b+3));x.closePath();x.fill();
+    facet(l,t,'#ffb3dc');facet(t,r,'#ff4fa3');facet(r,bm,'#a3125a');facet(bm,l,'#d6337f');
+    x.strokeStyle='#ffe9a8';x.lineWidth=1.6;x.beginPath();q.pts.forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));x.closePath();x.stroke();
+    x.fillStyle='#ffffffcc';x.beginPath();x.ellipse(cx-q.hw*0.25,cy-q.hh*0.45,1.6,q.hh*0.18,q.rot,0,7);x.fill()}
+  // pop bumpers: gold ring, red skirt, white star cap
+  for(const u of B.bumpers){x.fillStyle='#00000077';x.beginPath();x.arc(u.x+2,u.y+3,u.r+3,0,7);x.fill();
+    const gr=x.createRadialGradient(u.x,u.y,u.r*0.6,u.x,u.y,u.r+3);gr.addColorStop(0,'#8a5a12');gr.addColorStop(.5,'#fff1c0');gr.addColorStop(1,'#8a5a12');x.fillStyle=gr;x.beginPath();x.arc(u.x,u.y,u.r+3,0,7);x.fill();
+    x.fillStyle='#c8102e';x.beginPath();x.arc(u.x,u.y,u.r*0.86,0,7);x.fill();
+    const cg=x.createRadialGradient(u.x-u.r*0.2,u.y-u.r*0.25,1,u.x,u.y,u.r*0.62);cg.addColorStop(0,'#ffffff');cg.addColorStop(1,'#f3d6e0');x.fillStyle=cg;x.beginPath();x.arc(u.x,u.y,u.r*0.62,0,7);x.fill();
+    x.fillStyle='#c8102e';x.beginPath();for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,rr=k%2?u.r*0.2:u.r*0.46;x.lineTo(u.x+Math.cos(a)*rr,u.y+Math.sin(a)*rr)}x.closePath();x.fill()}
+  PEGART.c=c;
+  // neon: pink tube just inside the dome, glow baked in
+  {const[n,y]=vegCanvas(W,H);y.lineCap='round';y.lineJoin='round';
+   const path=()=>{y.beginPath();B.arch.forEach(([a,b],i)=>{const px=a+(W/2-a)*0.04,py=b+12;i?y.lineTo(px,py):y.moveTo(px,py)})};
+   for(const[bl,al,lw,col]of[[20,0.5,7,'#ff4fa3'],[8,0.85,3.5,'#ff4fa3'],[0,1,1.4,'#fff2fa']]){y.shadowBlur=bl;y.shadowColor='#ff4fa3';y.strokeStyle=col;y.globalAlpha=al;y.lineWidth=lw;path();y.stroke()}
+   PEGART.neon=n}
+  PEGART.id=B.id;PEGART.dpr=DPR;
+}
 function pegDraw(){
-  const g=pg(),nl=peg.slots.length,lw=W/nl,now=performance.now()/1000;
-  ctx.fillStyle='#0b2229';ctx.fillRect(0,0,W,H);
+  const g=pg(),B=peg.B,nl=peg.slots.length,now=performance.now()/1000,F=B.fl;
+  if(PEGART.id!==B.id||PEGART.dpr!==DPR)pegBuildArt();
   ctx.save();if(shake>0){const m=shake*24;ctx.translate((Math.random()-.5)*m,(Math.random()-.5)*m)}
-  ctx.fillStyle='#0e2b33';ctx.fillRect(0,g.pinTop-30,W,g.laneTop-g.pinTop+20);
-  // chutes
-  for(let c=0;c<CHUTES;c++){const cx=(c+.5)*W/CHUTES,sel=peg.chute===c&&(peg.hold!==null||peg.dropped);
-    ctx.strokeStyle=sel?'#ffd166':'#2b6a78';ctx.lineWidth=3;ctx.lineCap='round';ctx.beginPath();
-    ctx.moveTo(cx-18,g.chuteY-18);ctx.lineTo(cx-9,g.chuteY+4);ctx.moveTo(cx+18,g.chuteY-18);ctx.lineTo(cx+9,g.chuteY+4);ctx.stroke();
-    if(!peg.dropped&&peg.hold===null){ctx.fillStyle='#ffd166';ctx.globalAlpha=.5+.5*Math.sin(now*4+c);ctx.beginPath();ctx.moveTo(cx,g.chuteY-2);ctx.lineTo(cx-5,g.chuteY-11);ctx.lineTo(cx+5,g.chuteY-11);ctx.fill();ctx.globalAlpha=1}}
-  // charge meter
-  if(peg.hold!==null){const d=(performance.now()-peg.hold)/1000,cx=(peg.chute+.5)*W/CHUTES,pw=d<0.2?0:chargeAt(d);
-    ctx.fillStyle='#d9813f';ctx.beginPath();ctx.arc(cx+(Math.random()-.5)*pw*4,g.chuteY-4,RB,0,7);ctx.fill();
-    const bw=Math.min(90,W/CHUTES-14);ctx.fillStyle='#0008';ctx.fillRect(cx-bw/2,g.chuteY+14,bw,8);
-    ctx.fillStyle=pw>0.9?'#ff6b57':'#ffd166';ctx.fillRect(cx-bw/2,g.chuteY+14,bw*pw,8);
-    ctx.strokeStyle='#eaf6f4';ctx.lineWidth=1;ctx.strokeRect(cx-bw/2,g.chuteY+14,bw,8)}
-  // pins
-  for(const p of peg.pins){const lit=now-p.h<0.35;
-    if(p.t==='gold'){ctx.fillStyle='#ffd166';ctx.globalAlpha=.35+.25*Math.sin(now*5);ctx.beginPath();ctx.arc(p.x,p.y,RP+4,0,7);ctx.fill();ctx.globalAlpha=1;ctx.fillStyle='#ffd166'}
-    else if(p.t==='split'){ctx.strokeStyle='#c9a7ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y,RP+4+Math.sin(now*6),0,7);ctx.stroke();ctx.fillStyle='#c9a7ff'}
-    else ctx.fillStyle=lit?'#ffffff':(p.rot||p.drift)?'#6ec3ff':'#8fb4b6';
-    ctx.beginPath();ctx.arc(p.x,p.y,lit?RP+1.5:RP,0,7);ctx.fill()}
-  // lanes with house-shaped dividers
-  for(let k=1;k<nl;k++){const x=k*lw;ctx.strokeStyle='#2b6a78';ctx.lineWidth=6;ctx.lineCap='round';
-    ctx.beginPath();ctx.moveTo(x,g.laneTop);ctx.lineTo(x,g.floor);ctx.stroke();
-    ctx.fillStyle='#2b6a78';ctx.beginPath();ctx.moveTo(x-7,g.laneTop+5);ctx.lineTo(x,g.laneTop-10);ctx.lineTo(x+7,g.laneTop+5);ctx.fill()}
-  ctx.fillStyle='#123540';ctx.fillRect(0,g.floor,W,4);
-  // faces
-  const r0=Math.min(lw/2-10,30),res=peg.result||[];
-  peg.slots.forEach((who,i)=>{const fx=(i+.5)*lw,win=res.includes(i),near=!peg.result&&peg.balls.some(b=>!b.done&&b.y>g.laneTop-160&&Math.abs(b.x-fx)<lw*0.7);
+  ctx.drawImage(PEGART.c,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=0.75+0.25*Math.sin(now*0.8);ctx.drawImage(PEGART.neon,0,0,W,H);
+  // chasing arrows up the launch lane while the ball waits
+  if(onPlunger()){for(let k=0;k<7;k++){const y=B.plTop-40-k*((B.plTop-B.sepTop-60)/7),on=((k-now*6)%7+7)%7<1.5;ctx.globalAlpha=on?0.9:0.18;ctx.fillStyle='#ffd166';
+    ctx.beginPath();ctx.moveTo(B.plX,y-7);ctx.lineTo(B.plX+6,y+2);ctx.lineTo(B.plX-6,y+2);ctx.closePath();ctx.fill()}}
+  // bumper flashes
+  for(const u of B.bumpers){const k=(now-u.hit)/0.25;if(k<1){ctx.globalAlpha=1-k;const gr=ctx.createRadialGradient(u.x,u.y,u.r*0.3,u.x,u.y,u.r*2.2);gr.addColorStop(0,'#fff6c8');gr.addColorStop(.5,'#ffd16688');gr.addColorStop(1,'#ffd16600');ctx.fillStyle=gr;ctx.beginPath();ctx.arc(u.x,u.y,u.r*2.2,0,7);ctx.fill()}}
+  for(const q of B.diamonds){const k=(now-(q.hit||-9))/0.2;if(k<1){ctx.globalAlpha=(1-k)*0.8;ctx.fillStyle='#ffd6ec';ctx.beginPath();q.pts.forEach(([a,b],i)=>i?ctx.lineTo(a,b):ctx.moveTo(a,b));ctx.closePath();ctx.fill()}}
+  ctx.restore();
+  // pegs: glossy chunks that flash and pop when hit
+  const SP=pegSprites(),ps=(RP+7)*2;
+  for(const p of peg.pins){if(p.hit){const k=(now-p.hit)/0.3,s=ps*(1+k*0.9);ctx.globalAlpha=Math.max(0,1-k);ctx.drawImage(k<0.35?SP.flash:SP[p.t]||SP.n,p.x-s/2,p.y-s/2,s,s);ctx.globalAlpha=1}
+    else{const s=p.t==='gold'?ps*(1+0.06*Math.sin(now*5)):ps;ctx.drawImage(SP[p.t]||SP.n,p.x-s/2,p.y-s/2,s,s)}}
+  // flipper: white paddle with red rubber, chrome pivot
+  {ctx.save();ctx.translate(F.px,F.py);ctx.rotate(F.a);ctx.lineCap='round';
+   ctx.strokeStyle='#c8102e';ctx.lineWidth=12;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(F.len,0);ctx.stroke();
+   const gr=ctx.createLinearGradient(0,-5,0,5);gr.addColorStop(0,'#ffffff');gr.addColorStop(1,'#d6c8d0');ctx.strokeStyle=gr;ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(F.len,0);ctx.stroke();
+   ctx.fillStyle='#ffe9a8';ctx.beginPath();ctx.arc(0,0,4,0,7);ctx.fill();ctx.restore();
+   if(peg.balls.some(b=>b.inPlay&&!b.done&&Math.hypot(b.x-F.px,b.y-F.py)<110)&&!peg.result){ctx.globalAlpha=0.5+0.5*Math.sin(now*10);ctx.font='400 11px Bungee,Rubik,sans-serif';ctx.textAlign='left';ctx.textBaseline='bottom';
+     ctx.fillStyle='#ffd166';ctx.fillText('TAP!',F.px+8,F.py-8);ctx.globalAlpha=1}}
+  // plunger: chrome rod, spring, red knob; pulls down with your finger
+  {const f=peg.pull?peg.pull.f:0,tip=B.plTop+f*40,knob=g.floor+46+f*40,x=B.plX;
+   ctx.fillStyle='#e8e0d6';ctx.fillRect(x-5,tip,10,5);
+   ctx.strokeStyle='#cfd8e0';ctx.lineWidth=2;ctx.beginPath();const coils=9;for(let k=0;k<=coils*2;k++){const y=tip+5+(knob-14-tip-5)*k/(coils*2);ctx.lineTo(x+(k%2?6:-6),y)}ctx.stroke();
+   ctx.fillStyle='#9aa4ae';ctx.fillRect(x-1.5,tip+5,3,knob-tip-10);
+   const kg=ctx.createRadialGradient(x-3,knob-3,1,x,knob,9);kg.addColorStop(0,'#ff8a8a');kg.addColorStop(1,'#8a0a1e');ctx.fillStyle=kg;ctx.beginPath();ctx.arc(x,knob,9,0,7);ctx.fill();
+   if(onPlunger()&&!peg.pull){const by=knob+18+Math.sin(now*5)*3;ctx.fillStyle='#ffd166';ctx.font='400 10px Bungee,Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText('PULL',x-2,by);
+     ctx.beginPath();ctx.moveTo(x,by+20);ctx.lineTo(x-5,by+13);ctx.lineTo(x+5,by+13);ctx.closePath();ctx.fill()}
+   if(peg.pull){ctx.fillStyle=f>0.9?'#ff6b57':'#ffd166';ctx.font='400 11px Bungee,Rubik,sans-serif';ctx.textAlign='right';ctx.textBaseline='middle';ctx.fillText(Math.round(f*100)+'%',B.sep-8,knob)}}
+  // faces in the drop zones
+  const r0=Math.min(B.lw/2-10,30),res=peg.result||[];
+  peg.slots.forEach((who,i)=>{const fx=B.L+(i+.5)*B.lw,win=res.includes(i),near=!peg.result&&peg.balls.some(b=>b.inPlay&&!b.done&&b.y>g.laneTop-160&&Math.abs(b.x-fx)<B.lw*0.7);
     let r=r0;if(win){const a=Math.min(1,(now-peg.resT)/0.3);r=r0*(1+0.35*a+0.1*Math.sin(now*10)*a)}
     const wob=near?Math.sin(now*30)*3:0;
-    if(win){ctx.fillStyle=who===0?'#ff6b5740':'#ffd16640';ctx.fillRect(i*lw+2,g.laneTop,lw-4,g.floor-g.laneTop)}
+    if(win){ctx.fillStyle=who===0?'#ff6b5740':'#ffd16640';ctx.fillRect(B.L+i*B.lw+3,g.laneTop,B.lw-6,g.floor-g.laneTop)}
     if(ONLINE&&memberHeat(memberIds[who])>=HEAT_SEAT){ctx.save();ctx.globalCompositeOperation='lighter';const sa=0.22+0.08*Math.sin(now*3);
       const sg=ctx.createLinearGradient(0,g.laneTop,0,g.faceY);sg.addColorStop(0,'rgba(255,79,163,0)');sg.addColorStop(1,'rgba(255,79,163,'+sa+')');ctx.fillStyle=sg;
       ctx.beginPath();ctx.moveTo(fx-6,g.laneTop);ctx.lineTo(fx+6,g.laneTop);ctx.lineTo(fx+r*1.6,g.faceY+r);ctx.lineTo(fx-r*1.6,g.faceY+r);ctx.closePath();ctx.fill();ctx.restore();
       ctx.font='400 10px Bungee,Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillStyle='#ff8fd1';ctx.fillText('HOT SEAT',fx,g.faceY-r-4)}
     drawFace(who,fx+wob,g.faceY,r,near||win);
-    ctx.fillStyle=who===0?'#ff6b57':'#eaf6f4';ctx.font='600 13px Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='top';
-    ctx.fillText(who===0?'You (backfire)':NAMES[who],fx,g.faceY+r+4);
+    ctx.fillStyle=who===0?'#ff6b57':'#f3e6ff';ctx.font='400 11px Bungee,Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='top';
+    ctx.fillText(who===0?'YOU (BACKFIRE)':NAMES[who].toUpperCase(),fx,g.faceY+r+4);
   });
-  // balls
+  // balls, with a short glowing trail
   for(const b of peg.balls){
+    for(let k=1;k<b.trail.length;k++){ctx.globalAlpha=0.25*(1-k/b.trail.length);ctx.fillStyle=peg.mod?'#ff8fd1':'#ffd9a8';ctx.beginPath();ctx.arc(b.trail[k][0],b.trail[k][1],RB*(1-k/8),0,7);ctx.fill()}ctx.globalAlpha=1;
     if(peg.mod){ctx.fillStyle=(peg.mod==='invis'?'#ffffff':'#ff8fd1')+'55';ctx.beginPath();ctx.arc(b.x,b.y,RB+5+2*Math.sin(now*12),0,7);ctx.fill()}
-    const gr=ctx.createRadialGradient(b.x-2,b.y-2,1,b.x,b.y,RB);gr.addColorStop(0,'#ffd9a8');gr.addColorStop(1,peg.mod==='invis'?'#8fb4b6':'#7a3a16');
-    ctx.fillStyle=gr;ctx.beginPath();ctx.arc(b.x,b.y,RB,0,7);ctx.fill()}
+    const gr=ctx.createRadialGradient(b.x-2,b.y-2,1,b.x,b.y,RB);gr.addColorStop(0,'#ffe9c8');gr.addColorStop(.5,'#d9813f');gr.addColorStop(1,peg.mod==='invis'?'#8fb4b6':'#5a2a12');
+    ctx.fillStyle=gr;ctx.beginPath();ctx.arc(b.x,b.y,RB,0,7);ctx.fill();ctx.fillStyle='#ffffffaa';ctx.beginPath();ctx.arc(b.x-2.2,b.y-2.4,1.8,0,7);ctx.fill()}
   // floating labels
-  for(const f of peg.floats){ctx.globalAlpha=Math.max(0,1-f.age/1.2);ctx.font='800 16px Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.lineWidth=4;ctx.strokeStyle='#0b2229';ctx.strokeText(f.t,f.x,f.y);ctx.fillStyle=f.c;ctx.fillText(f.t,f.x,f.y);ctx.globalAlpha=1}
+  for(const f of peg.floats){ctx.globalAlpha=Math.max(0,1-f.age/1.2);ctx.font='400 15px Bungee,Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.lineWidth=4;ctx.strokeStyle='#1a0614';ctx.strokeText(f.t,f.x,f.y);ctx.fillStyle=f.c;ctx.fillText(f.t,f.x,f.y);ctx.globalAlpha=1}
   drawFx();ctx.restore();
 }
 $('copy').onclick=async()=>{const txt=JSON.stringify(S);try{await navigator.clipboard.writeText(txt);$('copied').textContent='Copied. Paste it to Claude.'}catch(e){$('copied').textContent=txt}};
@@ -1821,6 +1917,7 @@ async function finishOnline(tt) {
 
 /* ----- firing ----- */
 async function fireOnline(who) {
+  const board = peg; // only leave this board, never a newer one
   $('pegui').innerHTML = '<p>Sending the orb…</p>';
   try {
     const res = await rpc('fire', { p_targets: who.map(w => memberIds[w]), p_mod: peg.mod || null, p_bonus: peg.pts || 0 });
@@ -1832,10 +1929,10 @@ async function fireOnline(who) {
     if (res.some(x => x.duel)) setTimeout(() => netRefresh().catch(() => {}), 400);
     const isDuel = res.some(x => x.duel);
     $('pegui').innerHTML = '<p>' + lines.join('<br>') + (isDuel ? '…' : (peg.mod ? ', carrying ' + esc(MODS[peg.mod].n) : '') + '. They won\'t know until they cash in.') + '</p>';
-    setTimeout(() => { if (mode === 'peg') goPot(); }, isDuel ? 1500 : 3000);
+    setTimeout(() => { if (mode === 'peg' && peg === board) goPot(); }, isDuel ? 1500 : 3000);
   } catch (e) {
     $('pegui').innerHTML = '<p>' + esc(e.message) + '</p>';
-    setTimeout(() => { if (mode === 'peg') goPot(); }, 3000);
+    setTimeout(() => { if (mode === 'peg' && peg === board) goPot(); }, 3000);
   }
 }
 
@@ -2358,7 +2455,7 @@ const LABNEXT = {
   pot: ['Get caught', () => LABJUMPS[6][1]()],
   ball: ['Solve the ball', () => labSolve()],
   win: ['Drop into the board', () => { if (ONLINE.canFire) openPeg(null); else labGoPot(); }],
-  peg: ['Drop the ball', () => { pegDown((Math.floor(Math.random() * 4) + 0.5) * W / 4, pg().chuteY); setTimeout(pegUp, 350 + Math.random() * 900); }],
+  peg: ['Launch the ball', () => { pegAutoLaunch(0.55 + Math.random() * 0.45); }],
   pegdone: ['Back to the pot', () => labGoPot()],
   duel: ['Close the duel', () => { $('duelui').classList.remove('show', 'draw'); ONLINE.duel = null; }],
   results: ['Back to the lobby', () => LABJUMPS[0][1]()],
