@@ -1482,24 +1482,26 @@ function strikerDraw(){
   ctx.strokeText('TILT',S2.x-18,ly(HEAT_TILT)+2);ctx.fillStyle=tilt?'#ff6b57':'#e9bfd9';ctx.fillText('TILT',S2.x-18,ly(HEAT_TILT)+2);
   ctx.restore();
   // bell at the top: swings and flashes when it rings
-  {const by=S2.top-24,bt=HEAT.bellT,sw=bt<1.2?Math.sin(bt*22)*0.35*(1-bt/1.2):0,sz=34;
+  {const sz=44,mount=S2.top-13,by=mount-sz*0.68,bt=HEAT.bellT,sw=bt<1.2?Math.sin(bt*22)*0.12*(1-bt/1.2):0;
    if(bt<0.6||tilt){const a=bt<0.6?1-bt/0.6:0.35+0.25*Math.sin(now*8),gl=ctx.createRadialGradient(S2.x,by,2,S2.x,by,46);gl.addColorStop(0,'rgba(255,220,120,'+a+')');gl.addColorStop(1,'rgba(255,220,120,0)');ctx.fillStyle=gl;ctx.fillRect(S2.x-46,by-46,92,92)}
-   ctx.save();ctx.translate(S2.x,by-sz*0.4);ctx.rotate(sw);
-   if(SPR.hs_bell)ctx.drawImage(SPR.hs_bell,-sz/2,0,sz,sz);
-   else{const g=ctx.createLinearGradient(-sz/2,0,sz/2,0);g.addColorStop(0,'#8a5a12');g.addColorStop(.4,'#ffe9a8');g.addColorStop(1,'#8a5a12');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(-sz*0.15,sz*0.1);ctx.quadraticCurveTo(-sz*0.42,sz*0.2,-sz*0.45,sz*0.8);ctx.lineTo(sz*0.45,sz*0.8);ctx.quadraticCurveTo(sz*0.42,sz*0.2,sz*0.15,sz*0.1);ctx.closePath();ctx.fill()}
+   ctx.save();ctx.translate(S2.x,mount);ctx.rotate(sw);
+   if(SPR.hs_bell)ctx.drawImage(SPR.hs_bell,-sz/2,-sz,sz,sz);
+   else{ctx.translate(0,-sz);const g=ctx.createLinearGradient(-sz/2,0,sz/2,0);g.addColorStop(0,'#8a5a12');g.addColorStop(.4,'#ffe9a8');g.addColorStop(1,'#8a5a12');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(-sz*0.15,sz*0.1);ctx.quadraticCurveTo(-sz*0.42,sz*0.2,-sz*0.45,sz*0.8);ctx.lineTo(sz*0.45,sz*0.8);ctx.quadraticCurveTo(sz*0.42,sz*0.2,sz*0.15,sz*0.1);ctx.closePath();ctx.fill()}
    ctx.restore()}
   // the puck
   {const py=Y+STRIKER.yOf(Math.min(HEAT_TILT,HEAT.puck)),hot=HEAT.puck>=HEAT_SEAT;
    const gl=ctx.createRadialGradient(S2.x,py,1,S2.x,py,20);gl.addColorStop(0,hot?'#ff4fa3aa':'#ffd16688');gl.addColorStop(1,'#ff4fa300');ctx.fillStyle=gl;ctx.fillRect(S2.x-20,py-20,40,40);
    rrect(ctx,S2.x-10,py-6,20,12,5);const g=ctx.createLinearGradient(0,py-6,0,py+6);g.addColorStop(0,'#fff1c0');g.addColorStop(.5,'#e8b04a');g.addColorStop(1,'#7a4a10');ctx.fillStyle=g;ctx.fill();
    ctx.strokeStyle='#4a2406';ctx.lineWidth=1;ctx.stroke()}
-  // the mallet: rests against the base, swings down on every cash-in
-  {const bx=S2.x-26,by=S2.base+4,k=HEAT.swing,ang=k<0.12?-1.1+k/0.12*1.25:k<0.5?0.15-0.15*Math.min(1,(k-0.12)/0.38)-0.5*Math.min(1,(k-0.12)/0.38):-0.5,len=44;
-   ctx.save();ctx.translate(bx,by);ctx.rotate(ang);
-   if(SPR.hs_mallet)ctx.drawImage(SPR.hs_mallet,-len*0.15,-len*0.95,len,len);
-   else{ctx.fillStyle='#8a5a2a';ctx.fillRect(-2,-len,4,len);ctx.fillStyle='#c8102e';rrect(ctx,-9,-len-10,18,14,3);ctx.fill()}
+  // the mallet only shows up for the strike: it appears raised, slams down on the plunger, lifts away and vanishes
+  {const k=HEAT.swing;if(k<0.75){const px=S2.x-40,py=S2.base+20,len=52,HIT=1.1,
+     ang=k<0.1?-0.45-k*2.5:k<0.18?-0.7+(HIT+0.7)*((k-0.1)/0.08):k<0.45?HIT-0.08*Math.sin((k-0.18)*28)*Math.max(0,1-(k-0.18)/0.27):HIT-(k-0.45)*2.2,
+     al=k<0.06?k/0.06:k>0.5?Math.max(0,1-(k-0.5)/0.25):1;
+   ctx.save();ctx.globalAlpha=al;ctx.translate(px,py);ctx.rotate(ang);
+   if(SPR.hs_mallet)ctx.drawImage(SPR.hs_mallet,-len*0.5,-len,len,len);
+   else{ctx.fillStyle='#8a5a2a';ctx.fillRect(-2,-len,4,len);ctx.fillStyle='#c8102e';rrect(ctx,-10,-len-8,20,15,3);ctx.fill()}
    ctx.restore();
-   if(k<0.2){ctx.globalAlpha=1-k/0.2;drawGlint(S2.x,S2.base,7);ctx.globalAlpha=1}}
+   if(k>=0.18&&k<0.4){ctx.globalAlpha=1-(k-0.18)/0.22;drawGlint(S2.x,S2.base-2,9);ctx.globalAlpha=1}}}
 }
 // house tray: a little gold tray hanging under the marquee, with whatever tilted players spilled
 function trayDraw(){
