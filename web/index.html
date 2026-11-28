@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0b2229">
 <link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Monoton&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: playful arcade toy, a family prank game
    IDEA: a glossy pinball-style orb inside a deep box you look into
@@ -54,14 +54,18 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .chip.bf{border-color:var(--coral);color:var(--coral)}
 .photos{display:flex;flex-wrap:wrap;gap:8px}.photos label{cursor:pointer;background:var(--wall);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 12px;display:flex;align-items:center;font-weight:600;font-size:15px}
 .photos label.has{border-color:var(--mint);color:var(--mint)}
-.potui{position:fixed;inset:0;display:none;flex-direction:column;justify-content:space-between;align-items:center;pointer-events:none;padding:max(18px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));text-align:center}
+.potui{position:fixed;inset:0;display:none;flex-direction:column;justify-content:space-between;align-items:center;pointer-events:none;padding:max(30px,calc(env(safe-area-inset-top) + 12px)) 26px max(16px,env(safe-area-inset-bottom));text-align:center}
 .potui.show{display:flex}.potui button{pointer-events:auto}
-.potlab{font-size:15px;color:var(--dim);font-weight:600}
-.potnum{font:800 clamp(48px,14vw,72px)/1 Rubik,system-ui,sans-serif;color:#ffd166;text-shadow:0 3px 0 #8a5a12,0 0 24px #ffd16655;font-variant-numeric:tabular-nums}
+.potlab{font:400 19px/1.2 Monoton,Rubik,sans-serif;letter-spacing:3px;text-transform:uppercase;color:#ffe3f2;text-shadow:0 0 4px #ff4fa3,0 0 12px #ff4fa3,0 0 22px #ff4fa388}
+.potnum{font:400 clamp(42px,12.5vw,64px)/1.1 Bungee,Rubik,system-ui,sans-serif;color:#ffd166;text-shadow:0 2px 0 #c07a1a,0 4px 0 #5a2c06,0 0 20px #ffb43a88;font-variant-numeric:tabular-nums}
 .potbank{font-size:16px;margin-top:6px;font-weight:600}.potcap{font-size:14px;color:var(--coral);min-height:20px;margin-top:4px}
-.cash{font:800 24px Rubik,system-ui,sans-serif;min-height:64px;width:min(340px,100%);background:#ffd166;color:#2a1208;border:0;border-radius:18px;box-shadow:0 6px 0 #b8862b;margin-bottom:12px}
-.cash:active{transform:translateY(4px);box-shadow:0 2px 0 #b8862b}
-.potbot .btns{justify-content:center}.potbot .btns button{font-size:14px;min-height:44px;background:#0b2229cc}
+.cash{position:relative;font:400 26px Bungee,Rubik,system-ui,sans-serif;letter-spacing:2px;min-height:64px;width:min(330px,calc(100% - 12px));color:#3a1204;text-shadow:0 1px 0 #fff6d0;background:radial-gradient(120% 140% at 50% 0%,#fff6c8 0%,#ffd166 35%,#f0a020 75%,#c06a10 100%);border:3px solid #fff1b8;border-radius:20px;box-shadow:0 0 0 4px #8a4a0c,0 7px 0 4px #4a2406,0 0 26px 6px #ffb43a66;margin-bottom:16px}
+.cash:active{transform:translateY(5px);box-shadow:0 0 0 4px #8a4a0c,0 2px 0 4px #4a2406,0 0 16px 4px #ffb43a55}
+.cash::after{content:'';position:absolute;inset:-7px;border-radius:26px;box-shadow:0 0 24px 8px #ffd16699;opacity:0;animation:cashGlow 3.4s ease-in-out infinite;pointer-events:none}
+.cash.danger::after{box-shadow:0 0 24px 8px #ff6b5799}.cash.go::after{box-shadow:0 0 24px 8px #5fe0b099}
+@keyframes cashGlow{50%{opacity:1}}
+.potbot .btns{justify-content:center}.potbot .btns button{font-size:14px;min-height:44px;background:#1e0a1ed9;border:1px solid #36e0ff88;border-radius:999px;color:#dff8ff;box-shadow:0 0 10px #36e0ff33,inset 0 0 8px #36e0ff22}
+.potgroup{color:#e9bfd9!important}.potbank{color:#ffe9b0}
 .toast{position:fixed;left:12px;right:12px;bottom:max(16px,env(safe-area-inset-bottom));background:#f3ead8;color:#1a1a1a;border-radius:18px;padding:12px 16px;box-shadow:0 8px 30px #0008;transform:translateY(160%);transition:transform .35s ease;z-index:5;font-size:15px;text-align:left}
 .toast.show{transform:none}.toast b{display:block;font-size:13px;color:#6b5a3a}
 .online .proto{display:none!important}
@@ -84,8 +88,8 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
 #lgReady.isready{background:var(--mint);color:#0b2229}
 .countdown{position:fixed;left:0;right:0;top:30vh;text-align:center;opacity:.85;font:800 72px/1 Rubik,system-ui,sans-serif;color:#ff6b57;text-shadow:0 3px 0 #2a1208,0 0 24px #ff6b5788;pointer-events:none;z-index:6;display:none}
 .countdown.show{display:block}
-.trucebar{margin:8px auto 0;padding:6px 14px;border-radius:999px;background:#ff6b57;color:#2a1208;font-weight:800;font-size:15px;display:inline-block}
-.cash.danger{background:#ff6b57;box-shadow:0 6px 0 #a33b2c}.cash.go{background:#5fe0b0;box-shadow:0 6px 0 #2f8f6c}.trucebar.go{background:#5fe0b0}
+.trucebar[hidden]{display:none}.trucebar{margin:8px auto 0;padding:6px 14px;border-radius:999px;background:#ff6b57;color:#2a1208;font-weight:800;font-size:15px;display:inline-block}
+.cash.danger{background:radial-gradient(120% 140% at 50% 0%,#ffe0da 0%,#ff8a78 35%,#ff5a44 70%,#a8261a 100%);border-color:#ffd6cf;box-shadow:0 0 0 4px #6a1a10,0 7px 0 4px #3a0a06,0 0 26px 6px #ff6b5766}.cash.go{background:radial-gradient(120% 140% at 50% 0%,#e6fff5 0%,#8af0c8 35%,#3fcf98 70%,#1f7a58 100%);border-color:#d0fff0;box-shadow:0 0 0 4px #135a40,0 7px 0 4px #0a3424,0 0 26px 6px #5fe0b066}.trucebar.go{background:#5fe0b0}
 .duelui{position:fixed;inset:0;display:none;place-items:center;background:#1a0b0bf2;z-index:8;padding:20px;text-align:center;user-select:none;-webkit-user-select:none}
 .duelui.show{display:grid}.duelui h1{font:800 54px/1 Rubik,system-ui,sans-serif;color:#ff6b57;margin:0 0 12px}
 .duelui p{font-size:18px;margin:8px auto;max-width:340px}.duelui .btns{justify-content:center;margin-top:18px}
@@ -115,7 +119,7 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
 .joinui .primary,.resultsui .primary{background:#ffd166;color:#2a1208;border:0}
 #jerr{color:var(--coral);min-height:20px;text-align:center}
 #resultsList{list-style:none;padding:0;margin:12px 0}#resultsList li{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}#resultsList span{margin-left:auto;font-weight:800;color:#ffd166}
-@media (prefers-reduced-motion:reduce){.drawer{transition:none}}
+@media (prefers-reduced-motion:reduce){.drawer{transition:none}.cash::after{animation:none}}
 </style>
 <script>document.write('<script src="config.js?t='+Date.now()+'"><\/script>')</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
@@ -917,7 +921,7 @@ function threeOfAKind(d){
     for(let i=0;i<110;i++){const a=dir?(-Math.PI/2+dir*(0.25+Math.random()*0.6)):Math.random()*Math.PI*2,sp=dir?600+Math.random()*700:250+Math.random()*700;
       parts.push({x:sx,y:sy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-(dir?0:300),w:4+Math.random()*7,h:3+Math.random()*4,c:cols[i%cols.length],rot:Math.random()*6,vr:(Math.random()-.5)*20,life:1.8+Math.random()*1.2,age:0})}
   for(let k=0;k<40;k++)pot.tw.push({x:Math.random()*W,y:Math.random()*H*0.8,age:-Math.random()*1.2,big:true});
-  pops.push({t:'+1000',col:'#39ff8c',c:'3 OF A KIND!',sub:'Three '+(d.n==='seven'?'7s':d.n+(d.n.endsWith('s')?'':'s'))+' in a row',age:0});
+  vegFx('win');pops.push({t:'+1000',col:'#39ff8c',c:'3 OF A KIND!',sub:'Three '+(d.n==='seven'?'7s':d.n+(d.n.endsWith('s')?'':'s'))+' in a row',age:0});
   shake=0.45;navigator.vibrate&&navigator.vibrate([80,40,80,40,80,40,300]);
   fanfare();
 }
@@ -993,7 +997,7 @@ async function slotSpin(){
   slotState.spins=res.spins_left;slotState.total+=res.payout;if(res.banked!=null)pot.bank=Number(res.banked);
   const big=res.payout>=150;
   $('slotWin').textContent=res.payout?(res.reels[0]===res.reels[1]&&res.reels[1]===res.reels[2]?(big?'JACKPOT! ':'THREE OF A KIND! ')+'+'+res.payout:'+'+res.payout):'No win';
-  $('slotui').classList.toggle('jackpot',big);
+  $('slotui').classList.toggle('jackpot',big);if(big)vegFx('win');
   if(res.payout){popSound();if(big){jingle();navigator.vibrate&&navigator.vibrate([80,40,80,40,240])}}
   slotState.busy=false;$('slotSpin').disabled=false;renderSlot();
 }
@@ -1011,11 +1015,11 @@ function cashIn(){
   if(amt<1){flash('Nothing to cash in yet');return}
   if(Math.random()<S.ballChance){
     pot.busy=true;pot.pend/=2;potClear('half');shake=0.4;noiseBurst(0.5,900,200,0.5);navigator.vibrate&&navigator.vibrate([200,80,200]);
-    pops.push({t:'CAUGHT!',col:'#ff6b57',c:'A ball was waiting',sub:'Half your pot is gone',age:0});
+    vegFx('lose');pops.push({t:'CAUGHT!',col:'#ff6b57',c:'A ball was waiting',sub:'Half your pot is gone',age:0});
     setTimeout(()=>{pot.busy=false;const keep=pot.pend;newPuzzle([]);potRun={pend:keep};hudScore()},1900);
   }else{
     pot.bank+=amt;pot.pend=0;potClear('bank');savePot();popSound();jingle();navigator.vibrate&&navigator.vibrate([30,30,30,30,120]);
-    pops.push({t:'+'+amt,col:'#ffd166',c:'BANKED',sub:'',age:0});
+    vegFx('win');pops.push({t:'+'+amt,col:'#ffd166',c:'BANKED',sub:'',age:0});
   }
 }
 function potStep(dt){
@@ -1084,8 +1088,7 @@ function drawGlint(x,y,r){
 const bankImg={key:''};
 function potDraw(){
   const G=potGeo(),now=performance.now()/1000;
-  const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0b2229');bg.addColorStop(.6,'#14313a');bg.addColorStop(1,'#1d1408');
-  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+  vegDrawBg();
   ctx.save();if(shake>0){const m=shake*26;ctx.translate((Math.random()-.5)*m,(Math.random()-.5)*m)}
   // banked total, big and translucent behind everything
   {const bv=Math.round(pot.bank||0).toLocaleString(),by=G.top+(G.ground-G.top)*0.2,key=bv+'|'+W;
@@ -1109,10 +1112,10 @@ function potDraw(){
     ctx.font='800 26px Rubik,sans-serif';ctx.fillText(n.t,W/2,y);ctx.font='500 15px Rubik,sans-serif';ctx.fillStyle='#cfe8ea';ctx.fillText(n.b,W/2,y+24);ctx.globalAlpha=1});
   // the coin-pusher shelf: back wall with a sliding pusher, the deck, and the front lip
   const push=Math.sin(now*1.4)*6;
-  const bw=ctx.createLinearGradient(0,G.ground-40,0,G.shelf);bw.addColorStop(0,'#3b2a10');bw.addColorStop(1,'#6b4a18');
+  const bw=ctx.createLinearGradient(0,G.ground-40,0,G.shelf);bw.addColorStop(0,'#2a0a1e');bw.addColorStop(1,'#561238');
   ctx.fillStyle=bw;ctx.fillRect(0,G.ground-34+push,W,30);
   ctx.fillStyle='#d8a940';ctx.fillRect(0,G.ground-36+push,W,3);
-  const deck=ctx.createLinearGradient(0,G.shelf,0,G.lip);deck.addColorStop(0,'#5a3f14');deck.addColorStop(1,'#2a1d0c');
+  const deck=ctx.createLinearGradient(0,G.shelf,0,G.lip);deck.addColorStop(0,'#3e0c26');deck.addColorStop(1,'#1a0610');
   ctx.fillStyle=deck;ctx.fillRect(0,G.ground+G.ch-2,W,G.lip-G.ground);
   // pile (back to front), icons resting on it, falling stream
   for(const c of pot.coins)drawCoinS((c.c+.5)*G.cw+c.j,G.ground-c.l*G.ch+(c.k||0),G.cw*0.62,0.36+c.s*0.3,c.s,null);
@@ -1120,9 +1123,10 @@ function potDraw(){
   for(const d of pot.drops)drawIcon(d.n,d.x,d.y,d.size,d.rot);
   for(const c of pot.fall)drawCoinS(c.x,c.y,G.cw*0.62,0.5,.8,Math.floor(c.r*1.3));
   // front lip with the banked score on it, like an arcade LED panel
-  const lip=ctx.createLinearGradient(0,G.lip,0,G.lip+46);lip.addColorStop(0,'#e8c060');lip.addColorStop(0.15,'#8a6420');lip.addColorStop(1,'#2a1d0c');
+  const lip=ctx.createLinearGradient(0,G.lip,0,G.lip+46);lip.addColorStop(0,'#fff1c0');lip.addColorStop(0.1,'#c8902e');lip.addColorStop(0.22,'#6b2038');lip.addColorStop(1,'#2a0712');
   ctx.fillStyle=lip;ctx.fillRect(0,G.lip,W,46);
   // (banked is drawn big in the background)
+  vegDrawFrame();
   // coins in flight: spilling off the lip, blown away, or scattered
   for(const f of pot.flying){if(f.delay&&f.age<f.delay)continue;
     if(f.icon)drawIcon(f.icon,f.x,f.y,f.size,f.rot);else drawCoinS(f.x,f.y,G.cw*0.62,0.5,.6,Math.floor(f.rot*1.3+8000))}
@@ -1138,6 +1142,185 @@ function potDraw(){
     ctx.globalAlpha=Math.min(1,pot.wind)*0.35;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+60,y-10,x+140,y);ctx.stroke()}ctx.globalAlpha=1}
   drawFx();ctx.restore();
 }
+/* ---------- art director's cut: a 70s/80s Vegas coin-pusher cabinet around the cash-in screen ----------
+   Everything static (backglass art, chrome, tufted vinyl, neon glow) is drawn once per screen size into
+   offscreen layers, because live shadowBlur flickers on Android. Per frame we only blit layers and bulbs. */
+const VEG={key:'',bg:null,frame:null,neon:null,bulbs:[],on:null,red:null,pink:null,off:null,bok:null,fx:null,orn:{},art:null};
+{const a=new Image();a.onload=()=>{VEG.art=a;VEG.key=''};a.src='sprites/art_backglass.jpg';
+ for(const n of ['star','boomerang','cherries','dice','horseshoe','arrow','sparkle','crown']){const im=new Image();im.onload=()=>{VEG.orn[n]=im;VEG.key=''};im.src='sprites/neon_'+n+'.png'}}
+function vegCanvas(w,h){const c=document.createElement('canvas');c.width=Math.ceil(w*DPR);c.height=Math.ceil(h*DPR);const x=c.getContext('2d');x.setTransform(DPR,0,0,DPR,0,0);return[c,x]}
+function rrect(x,X,Y,w,h,r){x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+w,Y,X+w,Y+h,r);x.arcTo(X+w,Y+h,X,Y+h,r);x.arcTo(X,Y+h,X,Y,r);x.arcTo(X,Y,X+w,Y,r);x.closePath()}
+function vegBulb(core,glow){const s=28,[c,x]=vegCanvas(s,s),g=x.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+  g.addColorStop(0,'#ffffff');g.addColorStop(0.16,core);g.addColorStop(0.32,glow+'aa');g.addColorStop(1,glow+'00');x.fillStyle=g;x.fillRect(0,0,s,s);return c}
+function vegGeo(){const G=potGeo(),P=W<380?14:18;return{G,P,mq:{x:6,y:6,w:W-12,h:Math.max(120,G.top-34)},pf:{y:G.top-22,b:G.lip+46}}}
+function vegBuild(){
+  const V=vegGeo(),{G,P,mq,pf}=V;
+  if(!VEG.on){VEG.on=vegBulb('#fff3c4','#ffbe3c');VEG.red=vegBulb('#ffd0c8','#ff4a3a');VEG.pink=vegBulb('#ffe0f2','#ff4fa3');
+    const[c,x]=vegCanvas(10,10);x.fillStyle='#5a3a16';x.beginPath();x.arc(5,5,3.4,0,7);x.fill();x.fillStyle='#8a6a3a';x.beginPath();x.arc(4.2,4.2,1.4,0,7);x.fill();VEG.off=c;
+    const[b,y]=vegCanvas(64,64),g=y.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'#ffffff55');g.addColorStop(0.4,'#ffffff22');g.addColorStop(1,'#ffffff00');y.fillStyle=g;y.fillRect(0,0,64,64);VEG.bok=b}
+  /* --- background: backglass painting, dimmed in the middle so the numbers read --- */
+  {const[c,x]=vegCanvas(W,H);
+   const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1a0826');g.addColorStop(.55,'#2a0c2e');g.addColorStop(1,'#12060f');x.fillStyle=g;x.fillRect(0,0,W,H);
+   if(VEG.art){const a=VEG.art,s=Math.max(W/a.width,(pf.b-pf.y+60)/a.height),w=a.width*s,h=a.height*s;x.globalAlpha=0.85;x.drawImage(a,(W-w)/2,pf.y-30+((pf.b-pf.y+60)-h)/2,w,h);x.globalAlpha=1}
+   else{ // fallback: a 70s atomic-star wallpaper
+     x.strokeStyle='#ff4fa333';x.lineWidth=1.5;for(let yy=pf.y+30;yy<pf.b;yy+=90)for(let xx=(yy/90%2)*45+20;xx<W;xx+=90){x.beginPath();for(let k=0;k<4;k++){const an=k*Math.PI/4;x.moveTo(xx-Math.cos(an)*14,yy-Math.sin(an)*14);x.lineTo(xx+Math.cos(an)*14,yy+Math.sin(an)*14)}x.stroke()}}
+   const v=x.createRadialGradient(W/2,(pf.y+pf.b)/2,20,W/2,(pf.y+pf.b)/2,Math.max(W,pf.b-pf.y)*0.62);v.addColorStop(0,'#12061ab0');v.addColorStop(.6,'#12061a55');v.addColorStop(1,'#12061a00');x.fillStyle=v;x.fillRect(0,0,W,H);
+   VEG.bg=c}
+  /* --- frame: marquee topper, chrome side rails, tufted vinyl button deck, glass sheen --- */
+  {const[c,x]=vegCanvas(W,H);
+   // button deck below the lip: buttoned burgundy vinyl
+   const dy=pf.b;{const g=x.createLinearGradient(0,dy,0,H);g.addColorStop(0,'#5a0f22');g.addColorStop(1,'#2a0712');x.fillStyle=g;x.fillRect(0,dy,W,H-dy);
+     x.save();x.beginPath();x.rect(0,dy,W,H-dy);x.clip();const s=34;
+     for(let yy=dy-s/2,r=0;yy<H+s;yy+=s/2,r++)for(let xx=(r%2)*s/2;xx<W+s;xx+=s){
+       const q=x.createRadialGradient(xx,yy,0,xx,yy,s*0.5);q.addColorStop(0,'#ffffff12');q.addColorStop(1,'#00000000');x.fillStyle=q;x.fillRect(xx-s/2,yy-s/2,s,s);
+       x.fillStyle='#1a0408';x.beginPath();x.arc(xx,yy,2.2,0,7);x.fill();x.fillStyle='#c79a52';x.beginPath();x.arc(xx-0.5,yy-0.5,1.1,0,7);x.fill()}
+     x.strokeStyle='#00000055';x.lineWidth=1;for(let k=-H;k<W+H;k+=s){x.beginPath();x.moveTo(k,dy);x.lineTo(k+(H-dy),H);x.moveTo(k,dy);x.lineTo(k-(H-dy),H);x.stroke()}
+     x.restore()}
+   const chrome=(x0,y0,x1,y1)=>{const g=x.createLinearGradient(x0,y0,x1,y1);g.addColorStop(0,'#6b4510');g.addColorStop(.25,'#ffe9a8');g.addColorStop(.45,'#c8902e');g.addColorStop(.7,'#fff4cf');g.addColorStop(1,'#7a5214');return g};
+   x.fillStyle=chrome(0,dy,0,dy+8);x.fillRect(0,dy-2,W,8);
+   // side rails
+   for(const sx of [0,W-P]){x.fillStyle=chrome(sx,0,sx+P,0);x.fillRect(sx,pf.y,P,dy-pf.y);x.fillStyle='#2a0712';x.fillRect(sx+3,pf.y+4,P-6,dy-pf.y-8);
+     x.fillStyle=chrome(sx+3,0,sx+P-3,0);x.globalAlpha=.35;x.fillRect(sx+3,pf.y+4,P-6,dy-pf.y-8);x.globalAlpha=1}
+   // glass sheen across the playfield
+   x.save();x.beginPath();x.rect(P,pf.y,W-2*P,dy-pf.y);x.clip();x.globalAlpha=0.04;x.fillStyle='#fff';
+   x.beginPath();x.moveTo(W*0.55,pf.y);x.lineTo(W*0.75,pf.y);x.lineTo(W*0.2,dy);x.lineTo(0,dy);x.closePath();x.fill();
+   x.globalAlpha=0.035;x.beginPath();x.moveTo(W*0.82,pf.y);x.lineTo(W*0.86,pf.y);x.lineTo(W*0.4,dy);x.lineTo(W*0.34,dy);x.closePath();x.fill();x.restore();
+   // marquee topper: sunburst rays behind a dark glass panel in a gold frame
+   rrect(x,mq.x,mq.y,mq.w,mq.h,18);x.fillStyle=chrome(0,mq.y,0,mq.y+mq.h);x.fill();
+   rrect(x,mq.x+5,mq.y+5,mq.w-10,mq.h-10,14);x.save();x.clip();
+   {const cx=W/2,cy=mq.y+mq.h*0.62;const g=x.createRadialGradient(cx,cy,0,cx,cy,W*0.7);g.addColorStop(0,'#7a1430');g.addColorStop(1,'#2a0614');x.fillStyle=g;x.fillRect(0,0,W,mq.y+mq.h);
+     x.fillStyle='#ff9d2e14';for(let k=0;k<28;k++){const a0=k/28*Math.PI*2;if(k%2)continue;x.beginPath();x.moveTo(cx,cy);x.arc(cx,cy,W,a0,a0+Math.PI/28);x.fill()}
+     const p=x.createLinearGradient(0,mq.y,0,mq.y+mq.h);p.addColorStop(0,'#14040acc');p.addColorStop(.5,'#14040a99');p.addColorStop(1,'#14040ad9');x.fillStyle=p;rrect(x,mq.x+20,mq.y+18,mq.w-40,mq.h-36,10);x.fill()}
+   x.restore();
+   // neon ornaments in the marquee corners (cut from the Gemini sheet; transparent PNGs)
+   const os=Math.min(64,mq.h*0.42),ornL=VEG.orn.cherries,ornR=VEG.orn.dice;
+   if(W>=340){if(ornL)x.drawImage(ornL,mq.x+16,mq.y+mq.h-os-14,os,os);if(ornR)x.drawImage(ornR,mq.x+mq.w-os-16,mq.y+mq.h-os-14,os,os);
+     const st=VEG.orn.star,sp=VEG.orn.sparkle,ss=os*0.62;if(st)x.drawImage(st,mq.x+18,mq.y+18,ss,ss);if(sp)x.drawImage(sp,mq.x+mq.w-ss-18,mq.y+18,ss,ss)}
+   VEG.frame=c}
+  /* --- neon tubes, glow baked in once --- */
+  {const[c,x]=vegCanvas(W,H);x.lineCap='round';x.lineJoin='round';
+   const tube=(path,col,w)=>{for(const[b,a,lw]of[[22,.55,w+4],[10,.8,w+1],[0,1,w*0.45]]){x.shadowBlur=b;x.shadowColor=col;x.strokeStyle=lw<w?'#fff6fb':col;x.globalAlpha=a;x.lineWidth=lw;path();x.stroke()}x.shadowBlur=0;x.globalAlpha=1};
+   // cyan tube just inside the marquee
+   tube(()=>rrect(x,mq.x+12,mq.y+11,mq.w-24,mq.h-22,12),'#36e0ff',3);
+   // pink googie swoosh across the top of the playfield, curling down at the ends
+   const ty=pf.y+12;
+   tube(()=>{x.beginPath();x.moveTo(P+14,ty+46);x.quadraticCurveTo(P+10,ty,P+46,ty);x.lineTo(W-P-46,ty);x.quadraticCurveTo(W-P-10,ty,W-P-14,ty+46)},'#ff4fa3',3.5);
+   VEG.neon=c}
+  /* --- bulb positions: around the marquee, then down both rails --- */
+  VEG.bulbs=[];{const step=20,{x:X,y:Y,w:Wd,h:Hd}=mq,per=2*(Wd+Hd),n=Math.floor(per/step);
+   for(let i=0;i<n;i++){let d=i*per/n,bx,by;
+     if(d<Wd){bx=X+d;by=Y+2.5}else if((d-=Wd)<Hd){bx=X+Wd-2.5;by=Y+d}else if((d-=Hd)<Wd){bx=X+Wd-d;by=Y+Hd-2.5}else{d-=Wd;bx=X+2.5;by=Y+Hd-d}
+     VEG.bulbs.push({x:bx,y:by,i,ring:0,ph:Math.random()})}
+   const top=pf.y+10,len=pf.b-top-10,m=Math.floor(len/24);
+   for(let k=0;k<=m;k++)for(const[sx,side]of[[P/2,0],[W-P/2,1]])VEG.bulbs.push({x:sx,y:top+k*len/m,i:k,ring:1,side,ph:Math.random()})}
+}
+function vegFx(kind){VEG.fx={kind,t:0}}
+function vegDrawBg(){
+  const key=W+'|'+H+'|'+DPR+'|'+Math.round(potGeo().top);if(VEG.key!==key){VEG.key=key;vegBuild()}
+  ctx.drawImage(VEG.bg,0,0,W,H);
+  // slow drifting bokeh, like distant casino lights through the glass
+  const now=performance.now()/1000;ctx.save();ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<12;i++){const sp=0.012+(i%5)*0.004,x=((i*0.618+now*sp)%1)*W,y=H*(0.3+0.55*((i*0.37)%1))+Math.sin(now*0.3+i)*18,r=18+(i*13)%30,a=0.25+0.2*Math.sin(now*0.5+i*1.7);
+    ctx.globalAlpha=Math.max(0,a);ctx.drawImage(VEG.bok,x-r,y-r,r*2,r*2)}
+  ctx.restore();
+}
+function vegDrawFrame(){
+  const now=performance.now()/1000,dt=Math.min(0.1,now-(VEG.lastT||now));VEG.lastT=now;
+  ctx.drawImage(VEG.frame,0,0,W,H);
+  // neon breathes slowly; once in a while it gives a gentle old-tube shimmer
+  const flick=(now%37)<0.5?0.88+0.12*Math.sin(now*40):1;
+  ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=(0.78+0.22*Math.sin(now*0.7))*flick;ctx.drawImage(VEG.neon,0,0,W,H);ctx.restore();
+  // bulbs: a calm pattern that changes every 20 s; cash-ins and catches take over briefly
+  const fx=VEG.fx;if(fx){fx.t+=dt;if(fx.t>2.6)VEG.fx=null}
+  const pat=Math.floor(now/20)%4,blend=Math.min(1,(now%20)/1.5);
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  for(const b of VEG.bulbs){
+    ctx.drawImage(VEG.off,b.x-4,b.y-4,8,8);
+    let v,img=VEG.on;
+    if(fx&&fx.kind==='win'){v=((b.i+Math.floor(fx.t*14))%2)?1:0.15;img=fx.t<1.3&&b.i%3===0?VEG.pink:VEG.on}
+    else if(fx&&fx.kind==='lose'){v=0.35+0.65*Math.max(0,Math.sin(fx.t*9));img=VEG.red}
+    else{
+      const f=[()=>{const d=((b.i-now*3.2)%5+5)%5;return Math.max(0.12,1-d*0.7)},
+               ()=>0.25+0.75*(0.5+0.5*Math.sin(now*1.6+(b.i%2)*Math.PI)),
+               ()=>0.2+0.8*Math.max(0,Math.sin(now*(0.8+b.ph)+b.ph*30)),
+               ()=>0.2+0.8*(0.5+0.5*Math.sin(now*2-b.i*0.35))][pat];
+      v=f();if(blend<1)v=v*blend+0.5*(1-blend)
+      if(b.ring===0&&b.i%7===3)img=VEG.pink}
+    if(v>0.05){ctx.globalAlpha=Math.min(1,v);ctx.drawImage(img,b.x-12,b.y-12,24,24)}
+  }
+  ctx.restore();
+}
+/* ---------- ambient lounge: generated live, never loops ----------
+   A warm low-passed pad drifting through four lounge chords, a soft brown-noise hush like a distant
+   casino floor, and the odd vibraphone note ringing out into a long reverb. Very quiet by design. */
+const MUSIC={on:true,vol:0.6,n:null,chord:0,timers:[]};
+try{const m=JSON.parse(localStorage.getItem('orbMusic')||'{}');if(m.on===false)MUSIC.on=false;if(m.vol!=null)MUSIC.vol=+m.vol}catch(e){}
+const LOUNGE=[[41,53,57,60,64,67],[40,52,55,59,62,66],[38,50,53,57,60,64],[36,48,52,55,59,62]]; // Fmaj9, Em7(9), Dm9, Cmaj9 (MIDI)
+const mtof=m=>440*Math.pow(2,(m-69)/12);
+function musicSave(){try{localStorage.setItem('orbMusic',JSON.stringify({on:MUSIC.on,vol:MUSIC.vol}))}catch(e){}}
+function musicLevel(){return MUSIC.on?0.75*MUSIC.vol*MUSIC.vol:0}
+function musicStart(){
+  if(!ac||MUSIC.n||!MUSIC.on)return;
+  try{
+    const t=ac.currentTime,master=ac.createGain(),comp=ac.createDynamicsCompressor(),verb=ac.createConvolver(),wet=ac.createGain(),dry=ac.createGain();
+    comp.threshold.value=-24;comp.ratio.value=3;comp.attack.value=0.2;comp.release.value=1;
+    master.gain.setValueAtTime(0.0001,t);master.gain.exponentialRampToValueAtTime(Math.max(0.0001,musicLevel()),t+6);
+    // reverb: 5 s of decaying stereo noise, low-passed so the tail is dark and soft
+    const len=Math.floor(ac.sampleRate*5),ir=ac.createBuffer(2,len,ac.sampleRate);
+    for(let ch=0;ch<2;ch++){const d=ir.getChannelData(ch);let lp=0;for(let i=0;i<len;i++){lp+=((Math.random()*2-1)-lp)*0.25;d[i]=lp*Math.pow(1-i/len,2.6)}}
+    verb.buffer=ir;wet.gain.value=0.9;dry.gain.value=0.55;
+    dry.connect(comp);verb.connect(wet);wet.connect(comp);comp.connect(master);master.connect(ac.destination);
+    // the hush: brown noise through a slowly breathing low-pass
+    const nb=ac.createBuffer(1,ac.sampleRate*6,ac.sampleRate),nd=nb.getChannelData(0);let last=0;
+    for(let i=0;i<nd.length;i++){last=(last+0.02*(Math.random()*2-1))/1.02;nd[i]=last*3.2}
+    const ns=ac.createBufferSource(),nf=ac.createBiquadFilter(),ng=ac.createGain(),lfo=ac.createOscillator(),lg=ac.createGain();
+    ns.buffer=nb;ns.loop=true;nf.type='lowpass';nf.frequency.value=420;nf.Q.value=0.2;ng.gain.value=0.16;
+    lfo.frequency.value=0.045;lg.gain.value=180;lfo.connect(lg);lg.connect(nf.frequency);
+    ns.connect(nf);nf.connect(ng);ng.connect(dry);ng.connect(verb);ns.start(t);lfo.start(t);
+    MUSIC.n={master,dry,verb,ns,lfo};
+    musicChord();musicVibes();
+  }catch(e){MUSIC.n=null}
+}
+function musicChord(){
+  const n=MUSIC.n;if(!n)return;
+  try{const t=ac.currentTime,ch=LOUNGE[MUSIC.chord++%LOUNGE.length],dur=16,lp=ac.createBiquadFilter(),g=ac.createGain();
+    lp.type='lowpass';lp.frequency.setValueAtTime(650,t);lp.frequency.linearRampToValueAtTime(1150,t+dur*0.5);lp.frequency.linearRampToValueAtTime(700,t+dur+6);lp.Q.value=0.4;
+    g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(0.05,t+6);g.gain.setValueAtTime(0.05,t+dur-2);g.gain.linearRampToValueAtTime(0.0001,t+dur+7);
+    lp.connect(g);g.connect(n.dry);g.connect(n.verb);
+    ch.forEach((m,i)=>{for(const det of [-5,5]){const o=ac.createOscillator();o.type=i===0?'sine':'triangle';o.frequency.value=mtof(m);o.detune.value=det+(Math.random()-.5)*3;
+      const og=ac.createGain();og.gain.value=i===0?1.3:0.55;o.connect(og);og.connect(lp);o.start(t);o.stop(t+dur+7.5)}});
+  }catch(e){}
+  MUSIC.timers.push(setTimeout(musicChord,16000));
+}
+function musicVibes(){
+  const n=MUSIC.n;if(!n)return;
+  try{const ch=LOUNGE[(MUSIC.chord+3)%LOUNGE.length],pick=ch.slice(2),m=pick[Math.floor(Math.random()*pick.length)]+12*(Math.random()<.5?1:2),f=mtof(m),t=ac.currentTime+0.05;
+    const g=ac.createGain(),trem=ac.createOscillator(),tg=ac.createGain(),pan=ac.createStereoPanner?ac.createStereoPanner():null;
+    g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.065,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+4.5);
+    trem.frequency.value=4.8;tg.gain.value=0.012;trem.connect(tg);tg.connect(g.gain);
+    for(const[mul,v]of[[1,1],[4,0.12],[10,0.03]]){const o=ac.createOscillator(),og=ac.createGain();o.type='sine';o.frequency.value=f*mul;og.gain.value=v;o.connect(og);og.connect(g);o.start(t);o.stop(t+4.6)}
+    trem.start(t);trem.stop(t+4.6);
+    let out=g;if(pan){pan.pan.value=(Math.random()-.5)*1.2;g.connect(pan);out=pan}
+    const vd=ac.createGain();vd.gain.value=0.35;out.connect(vd);vd.connect(n.dry);out.connect(n.verb);
+    // now and then a second note answers softly
+    if(Math.random()<0.35)MUSIC.timers.push(setTimeout(musicVibes.bind(null,true),600+Math.random()*900));
+  }catch(e){}
+  if(arguments[0]!==true)MUSIC.timers.push(setTimeout(musicVibes,2400+Math.random()*4600));
+}
+function musicStop(){const n=MUSIC.n;if(!n)return;MUSIC.n=null;for(const h of MUSIC.timers)clearTimeout(h);MUSIC.timers=[];
+  try{const t=ac.currentTime;n.master.gain.cancelScheduledValues(t);n.master.gain.setValueAtTime(n.master.gain.value,t);n.master.gain.linearRampToValueAtTime(0.0001,t+1.5);
+    setTimeout(()=>{try{n.ns.stop();n.lfo.stop();n.master.disconnect()}catch(e){}},1700)}catch(e){}}
+function musicSetVol(){const n=MUSIC.n;if(n)try{const t=ac.currentTime;n.master.gain.cancelScheduledValues(t);n.master.gain.setTargetAtTime(Math.max(0.0001,musicLevel()),t,0.3)}catch(e){}}
+// start on the first touch anywhere (browsers need a gesture), pause with the app in the background
+document.addEventListener('pointerdown',()=>{ensureAudio();musicStart()},true);
+document.addEventListener('visibilitychange',()=>{if(!ac)return;try{if(document.visibilityState==='hidden')ac.suspend();else ac.resume()}catch(e){}});
+{const box=document.createElement('div');box.id='musicTune';
+ box.innerHTML='<h2 style="margin-top:18px">Sound</h2><label class="tog"><input type="checkbox" id="musicOn"> Lounge music</label>'+
+   '<div class="row"><label for="musicVol">Music volume</label><output id="musicVolOut"></output><input type="range" id="musicVol" min="0" max="1" step="0.05"></div>';
+ const dr=$('drawer'),btns=dr.querySelector(':scope > .btns');dr.insertBefore(box,btns);
+ $('musicOn').checked=MUSIC.on;$('musicVol').value=MUSIC.vol;$('musicVolOut').textContent=Math.round(MUSIC.vol*100)+'%';
+ $('musicOn').onchange=e=>{MUSIC.on=e.target.checked;musicSave();if(MUSIC.on){ensureAudio();musicStart()}else musicStop()};
+ $('musicVol').oninput=e=>{MUSIC.vol=+e.target.value;$('musicVolOut').textContent=Math.round(MUSIC.vol*100)+'%';musicSave();musicSetVol()};}
 $('slotSpin').onclick=slotSpin;$('slotDone').onclick=()=>{$('slotui').classList.remove('show','jackpot');slotState.spins=0;for(const ic of pot.icons.splice(0))popIcon(ic);pot.iconT=Math.max(pot.iconT,4)};
 $('cashin').onclick=cashIn;$('windbtn').onclick=windAway;
 $('potTune').onclick=()=>$('drawer').classList.add('open');
@@ -1313,7 +1496,7 @@ async function cashInOnline() {
   if (r.caught) {
     pot.pend = Number(r.pending) * (r.resumed ? 1 : 2);
     if (!r.resumed) { pot.pend /= 2; potClear('half'); shake = 0.4; noiseBurst(0.5, 900, 200, 0.5); navigator.vibrate && navigator.vibrate([200, 80, 200]);
-      pops.push({ t: 'CAUGHT!', col: '#ff6b57', c: 'A ball was waiting', sub: 'Half your pot is gone', age: 0 });
+      vegFx('lose'); pops.push({ t: 'CAUGHT!', col: '#ff6b57', c: 'A ball was waiting', sub: 'Half your pot is gone', age: 0 });
  }
     else pops.push({ t: 'BALL WAITING', col: '#ff6b57', c: 'Finish your puzzle', sub: '', age: 0 });
     pot.bank = Number(r.banked);
@@ -1328,7 +1511,7 @@ async function cashInOnline() {
     const amt = Number(r.amount);
     pot.bank = Number(r.banked); pot.pend = 0; potClear('bank'); popSound(); jingle(); pot.busy = false;
     navigator.vibrate && navigator.vibrate([30, 30, 30, 30, 120]);
-    pops.push({ t: '+' + amt, col: '#ffd166', c: 'BANKED', sub: '', age: 0 });
+    vegFx('win'); pops.push({ t: '+' + amt, col: '#ffd166', c: 'BANKED', sub: '', age: 0 });
   }
 }
 
