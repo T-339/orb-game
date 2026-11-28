@@ -259,8 +259,8 @@ const DEFS=[
  ['wrongPenalty','Wrong-spot penalty',0,500,10,50],
  ['players','Players, including you',2,5,1,4],
  ['backfireChance','Backfire chance per wrong spot',0,1,0.05,0.2],
- ['potRate','Prototype: pending points per second',1,200,1,20],
- ['potCap','Pending cap',200,5000,100,1000],
+ ['potRate','Prototype: pending points per second',1,400,1,40],
+ ['potCap','Coin pile size (reference pot)',200,5000,100,1000],
  ['ballChance','Prototype: chance a ball is waiting at cash-in',0,1,0.05,0.4],
  ['tileJump','Seconds between tile teleports (0 = off)',0,30,1,10]
 ];
@@ -1005,7 +1005,7 @@ $('removeTile').onclick=()=>{tile=null;saveTile();flash('Tile removed')};
 let potRun=null;
 const pot={gone:[],flo:[],news:[],icons:[],drops:[],dribT:0,iconT:2,pend:0,bank:0,coins:[],fall:[],flying:[],h:[],count:0,wind:0,busy:false,tw:[],saveT:0};
 try{const sv=JSON.parse(localStorage.getItem('orbPot')||'null');
-  if(sv){pot.bank=sv.bank||0;pot.shields=sv.shields||0;pot.pend=Math.min(S.potCap,(sv.pend||0)+S.potRate*Math.max(0,(Date.now()-(sv.t||Date.now()))/1000))}}catch(e){}
+  if(sv){pot.bank=sv.bank||0;pot.shields=sv.shields||0;pot.pend=(sv.pend||0)+S.potRate*Math.max(0,(Date.now()-(sv.t||Date.now()))/1000)}}catch(e){}
 function savePot(){try{localStorage.setItem('orbPot',JSON.stringify({bank:pot.bank,pend:pot.pend,shields:pot.shields||0,t:Date.now()}))}catch(e){}}
 const SLOPE=3;
 const SPR={};
@@ -1034,6 +1034,10 @@ function shieldBlock(){
   pops.push({t:'SHIELD!',col:'#d8e6f2',c:'Your shield held',sub:'Your pot is safe',age:0});
   vegFx('win');
 }
+function fmtN(v,dec){v=Number(v)||0;const a=Math.abs(v),sg=v<0?'-':'';
+  if(a<10000)return sg+(dec&&a<1000?a.toFixed(1):Math.floor(a).toLocaleString());
+  for(const[u,d]of[['t',1e12],['b',1e9],['m',1e6],['k',1e3]])if(a>=d){const x=a/d;return sg+(x<10?x.toFixed(2):x<100?x.toFixed(1):Math.floor(x))+u}
+  return sg+Math.floor(a)}
 function potGeo(){const cw=16,ch=6,n=Math.max(8,Math.ceil(W/cw)),area=n*n*(SLOPE+1)/4,ground=H-250;return{cw,ch,n,ground,shelf:ground+10,lip:ground+46,top:Math.max(190,H*0.24),cv:S.potCap/(area*1.15)}}
 function gauss(){return(Math.random()+Math.random()+Math.random()-1.5)/1.5}
 function potLive(){
@@ -1123,10 +1127,13 @@ function fanfare(){
       g.gain.setValueAtTime(0.0001,st);g.gain.exponentialRampToValueAtTime(0.06,st+0.05);g.gain.exponentialRampToValueAtTime(0.001,st+0.65);o.connect(g);g.connect(ac.destination);o.start(st);o.stop(st+0.7)}
   }catch(e){}
 }
+const ICON_MAX=7;
+// a dissolving icon throws off a few electric-blue sparks and a soft crackle
+function zap(d){for(let k=0;k<8;k++)pot.tw.push({x:d.x+(Math.random()-.5)*d.size,y:d.y+(Math.random()-.5)*d.size,age:Math.random()*0.3,big:true,blue:true});noiseBurst(0.25,6000,3000,0.06)}
 function popIcon(d){pot.gone.push({n:d.n,x:d.x,y:d.y,size:d.size,rot:d.rot||0,age:0});for(let k=0;k<5;k++)pot.tw.push({x:d.x+(Math.random()-.5)*d.size,y:d.y+(Math.random()-.5)*d.size,age:Math.random()*0.2,big:true})}
 function potTap(x,y){
   if(pot.busy||$('slotui').classList.contains('show'))return;
-  const hit=(list)=>{let best=-1,bd=1e9;list.forEach((d,i)=>{const r=Math.hypot(x-d.x,y-d.y);if(r<Math.max(30,d.size*0.75)&&r<bd){bd=r;best=i}});return best};
+  const hit=(list)=>{let best=-1,bd=1e9;list.forEach((d,i)=>{if(d.fade!=null)return;const r=Math.hypot(x-d.x,y-d.y);if(r<Math.max(30,d.size*0.75)&&r<bd){bd=r;best=i}});return best};
   let i=hit(pot.icons),from=pot.icons;if(i<0){i=hit(pot.drops);from=pot.drops}
   if(i<0)return;
   const now=performance.now();if(now-lastIconTap<600)return;lastIconTap=now;
@@ -1198,7 +1205,7 @@ function gustHit(amt){
 function gustAway(amt){
   ensureAudio();const f=Math.min(1,amt/Math.max(1,pot.pend));potClear('frac',f);pot.pend=Math.max(0,pot.pend-amt);pot.wind=0.9;
   noiseBurst(0.7,300,1500,0.3);navigator.vibrate&&navigator.vibrate(50);
-  toast('You blew it','A gust took '+Math.round(amt)+' from your pot.');
+  toast('You blew it','A gust took '+fmtN(amt)+' from your pot.');
 }
 function windAway(noShield){
   ensureAudio();if(mode!=='pot'||pot.busy)return;
@@ -1229,8 +1236,8 @@ function cashIn(){
 function potStep(dt){
   const G=potGeo(),now=performance.now()/1000;
   const frozen=ONLINE&&(ONLINE.inLobby||(ONLINE.group&&ONLINE.group.ended));
-  if(!pot.busy&&!frozen)pot.pend=Math.min(S.potCap,pot.pend+S.potRate*dt);
-  const target=Math.floor(pot.pend/G.cv);
+  if(!pot.busy&&!frozen)pot.pend=pot.pend+S.potRate*dt;
+  const target=Math.floor(Math.min(pot.pend,S.potCap)/G.cv); // no limit on the pot; the pile tops out at the reference pot and spills
   for(let k=0;k<5&&pot.count<target;k++){pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:G.top-Math.random()*20,vy:60+Math.random()*80,r:Math.random()*6});pot.count++}
   if(pot.pend>=S.potCap&&!pot.busy&&!frozen&&Math.random()<dt*7)pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:G.top,vy:80,r:0});
   // random icons tumble in from the sides and land on the pile
@@ -1242,6 +1249,8 @@ function potStep(dt){
     let cols=[];for(let c=0;c<G.n;c++)if((pot.h[c]|0)>=2)cols.push(c);if(cols.length<3)cols=[...Array(G.n).keys()].filter(c=>c>G.n*0.15&&c<G.n*0.85);
     let tx=W/2,best=-1;for(let k=0;k<12;k++){const c=cols[Math.floor(Math.random()*cols.length)],x=Math.max(W*0.1,Math.min(W-78,(c+.5)*G.cw)),d=others.length?Math.min(...others.map(o=>Math.abs(o-x))):W;if(d>best){best=d;tx=x}}
     const side=tx<W/2?0.12:0.88,x0=W*side,surf=G.ground-(pot.h[Math.max(0,Math.min(G.n-1,Math.floor(tx/G.cw)))]|0)*G.ch,t=Math.sqrt(2*Math.max(60,surf-(G.top-30))/900);
+    // at most 7 icons: the oldest (already pulsing blue) dissolves while the new one is in the air
+    {const live=pot.icons.filter(i=>i.fade==null);if(live.length+pot.drops.length>=ICON_MAX&&live.length){live[0].fade=0;zap(live[0])}}
     pot.drops.push({n,x:x0,tx,y:G.top-30,vx:(tx-x0)/t,vy:20,rot:(Math.random()-.5)*2,vr:(Math.random()-.5)*6,size:36+Math.random()*10});
   }
   for(const d of pot.drops){d.vy+=900*dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.rot+=d.vr*dt}
@@ -1249,7 +1258,7 @@ function potStep(dt){
     if(d.y<surf)return true;
     // slide to the nearest spot where it doesn't overlap another icon (so three of a kind are always tappable)
     {const clear=x=>pot.icons.every(o=>Math.abs(o.x-x)>=(o.size+d.size)*0.5);if(!clear(d.x))for(let k=1;k<=24;k++){const x=d.x+(k%2?1:-1)*Math.ceil(k/2)*10;if(x>W*0.08&&x<W-78&&clear(x)){d.x=x;break}}}
-    d.y=surf;d.rot=(Math.random()-.5)*0.6;pot.icons.push(d);if(pot.icons.length>9)pot.icons.shift();
+    d.y=surf;d.rot=(Math.random()-.5)*0.6;pot.icons.push(d);if(pot.icons.length>ICON_MAX+2)pot.icons.shift();
     pot.tw.push({x:d.x,y:d.y-d.size*0.4,age:0,big:true});return false});
   // banked coins dribble off the front lip now and then
   pot.dribT-=dt;
@@ -1262,13 +1271,14 @@ function potStep(dt){
   heatStep(dt);
   pot.wind=Math.max(0,pot.wind-dt);pot.shieldFx=Math.max(0,(pot.shieldFx||0)-dt);
   for(const n of pot.news)n.age+=dt;pot.news=pot.news.filter(n=>n.age<5);
+  for(const ic of pot.icons)if(ic.fade!=null)ic.fade+=dt;pot.icons=pot.icons.filter(ic=>ic.fade==null||ic.fade<0.8);
   for(const g of pot.gone)g.age+=dt;pot.gone=pot.gone.filter(g=>g.age<0.35);
   for(const f of pot.flo){f.age+=dt;f.y-=50*dt}pot.flo=pot.flo.filter(f=>f.age<1.2);
   if(pot.coins.length&&Math.random()<dt*6){const c=pot.coins[Math.floor(Math.random()*pot.coins.length)];pot.tw.push({x:(c.c+.5)*G.cw+c.j,y:G.ground-c.l*G.ch-3,age:0})}
   for(const t of pot.tw)t.age+=dt;pot.tw=pot.tw.filter(t=>t.age<0.6);
-  $('potnum').textContent=ONLINE?pot.pend.toLocaleString(undefined,{minimumFractionDigits:1,maximumFractionDigits:1}):Math.floor(pot.pend).toLocaleString();
+  {const t=fmtN(pot.pend,ONLINE);if($('potnum').textContent!==t)$('potnum').textContent=t}
   pot.bankShown+=(pot.bank-(pot.bankShown||0))*Math.min(1,dt*4)||0;if(!isFinite(pot.bankShown))pot.bankShown=pot.bank;
-  $('potcap').textContent=pot.pend>=S.potCap?'Your pot is full':'';
+  $('potcap').textContent='';
   if(ONLINE&&ONLINE.group&&ONLINE.group.truce)renderTruce();
   if(now-pot.saveT>2){pot.saveT=now;savePot()}
 }
@@ -1302,7 +1312,7 @@ function potDraw(){
   vegDrawBg();
   ctx.save();if(shake>0){const m=shake*26;ctx.translate((Math.random()-.5)*m,(Math.random()-.5)*m)}
   // banked total, big and translucent behind everything
-  {const bv=Math.round(pot.bank||0).toLocaleString(),by=G.top+(G.ground-G.top)*0.2,key=bv+'|'+W;
+  {const bv=fmtN(Math.round(pot.bank||0)),by=G.top+(G.ground-G.top)*0.2,key=bv+'|'+W;
    if(bankImg.key!==key){const c=bankImg.c||(bankImg.c=document.createElement('canvas')),x=c.getContext('2d');
      let fs=Math.min(W*0.26,150);x.font='800 '+fs+'px Rubik,sans-serif';while(x.measureText(bv).width>W*0.92&&fs>30){fs-=6;x.font='800 '+fs+'px Rubik,sans-serif'}
      const cw=Math.ceil(W),chh=Math.ceil(fs*1.9);c.width=cw*DPR;c.height=chh*DPR;x.setTransform(DPR,0,0,DPR,0,0);x.clearRect(0,0,cw,chh);
@@ -1343,7 +1353,19 @@ function potDraw(){
   ctx.fillStyle=deck;ctx.fillRect(0,G.ground+G.ch-2,W,G.lip-G.ground);
   // pile (back to front), icons resting on it, falling stream
   for(const c of pot.coins)drawCoinS((c.c+.5)*G.cw+c.j,G.ground-c.l*G.ch+(c.k||0),G.cw*0.62,0.36+c.s*0.3,c.s,null);
-  for(const ic of pot.icons)drawIcon(ic.n,ic.x,ic.y,ic.size,ic.rot);
+  {const live=pot.icons.filter(i=>i.fade==null),next=live.length>=ICON_MAX?live[0]:null;
+   for(const ic of pot.icons){
+     if(ic.fade!=null){const k=Math.min(1,ic.fade/0.8);ctx.save();ctx.globalAlpha=1-k;drawIcon(ic.n,ic.x,ic.y-k*14,ic.size*(1+k*0.25),ic.rot);
+       ctx.globalCompositeOperation='lighter';ctx.globalAlpha=(1-k)*0.9;const g2=ctx.createRadialGradient(ic.x,ic.y-k*14,ic.size*0.2,ic.x,ic.y-k*14,ic.size*0.9);g2.addColorStop(0,'#bff0ff');g2.addColorStop(1,'#36c9ff00');
+       ctx.fillStyle=g2;ctx.beginPath();ctx.arc(ic.x,ic.y-k*14,ic.size*0.9,0,7);ctx.fill();ctx.restore();continue}
+     if(ic===next){const p=0.5+0.5*Math.sin(now*9),r=ic.size*0.62;ctx.save();ctx.globalCompositeOperation='lighter';
+       const g2=ctx.createRadialGradient(ic.x,ic.y,r*0.6,ic.x,ic.y,r*1.5);g2.addColorStop(0,'rgba(80,200,255,0)');g2.addColorStop(0.6,'rgba(80,200,255,'+(0.25+0.3*p)+')');g2.addColorStop(1,'rgba(80,200,255,0)');
+       ctx.fillStyle=g2;ctx.beginPath();ctx.arc(ic.x,ic.y,r*1.5,0,7);ctx.fill();
+       ctx.strokeStyle='rgba(170,235,255,'+(0.55+0.45*p)+')';ctx.lineWidth=2;ctx.beginPath();for(let a=0;a<=24;a++){const t=a/24*Math.PI*2,j=r+(Math.random()-.5)*3.5;a?ctx.lineTo(ic.x+Math.cos(t)*j,ic.y+Math.sin(t)*j):ctx.moveTo(ic.x+Math.cos(t)*j,ic.y+Math.sin(t)*j)}ctx.stroke();
+       for(let z=0;z<2;z++){const a0=Math.random()*Math.PI*2;ctx.strokeStyle='rgba(200,245,255,'+(0.5*p+0.3)+')';ctx.lineWidth=1.2;ctx.beginPath();let px=ic.x+Math.cos(a0)*r,py=ic.y+Math.sin(a0)*r;ctx.moveTo(px,py);
+         for(let q=0;q<3;q++){px+=Math.cos(a0)*5+(Math.random()-.5)*7;py+=Math.sin(a0)*5+(Math.random()-.5)*7;ctx.lineTo(px,py)}ctx.stroke()}
+       ctx.restore()}
+     drawIcon(ic.n,ic.x,ic.y,ic.size,ic.rot)}}
   for(const d of pot.drops)drawIcon(d.n,d.x,d.y,d.size,d.rot);
   for(const c of pot.fall)drawCoinS(c.x,c.y,G.cw*0.62,0.5,.8,Math.floor(c.r*1.3));
   // front lip with the banked score on it, like an arcade LED panel
@@ -1367,7 +1389,7 @@ function potDraw(){
   for(const f of pot.flo){ctx.globalAlpha=Math.max(0,1-f.age/1.2);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 '+(f.big?30:22)+'px Rubik,sans-serif';
     ctx.lineWidth=5;ctx.strokeStyle='#2a1208';ctx.strokeText(f.t,f.x,f.y);ctx.fillStyle=f.big?'#5fe0b0':'#ffd166';ctx.fillText(f.t,f.x,f.y);ctx.globalAlpha=1}
   // sparkles
-  for(const t of pot.tw){const r=(t.big?6:3.5)*Math.sin(Math.PI*t.age/0.6);if(r>0)drawGlint(t.x,t.y,r)}
+  for(const t of pot.tw){const r=(t.big?6:3.5)*Math.sin(Math.PI*t.age/0.6);if(r>0){if(t.blue){ctx.save();ctx.globalCompositeOperation='lighter';ctx.fillStyle='rgba(120,215,255,0.8)';ctx.beginPath();ctx.arc(t.x,t.y,r*0.6,0,7);ctx.fill();ctx.fillStyle='rgba(120,215,255,0.25)';ctx.beginPath();ctx.arc(t.x,t.y,r*1.6,0,7);ctx.fill();ctx.restore()}else drawGlint(t.x,t.y,r)}}
   // shield block: a big shield slams down over the pile and the wind breaks around it
   if(pot.shieldFx>0){const k=1-pot.shieldFx/1.8,sc=k<0.15?0.4+k/0.15*0.8:1.2-Math.min(0.15,(k-0.15)*0.3),a=Math.min(1,pot.shieldFx/0.5),sy=G.ground-Math.max(90,pileH*0.6);
     ctx.globalAlpha=a*0.5;const gl=ctx.createRadialGradient(W/2,sy,10,W/2,sy,160*sc);gl.addColorStop(0,'#cfeaff');gl.addColorStop(1,'#cfeaff00');ctx.fillStyle=gl;ctx.fillRect(0,sy-200,W,400);
@@ -1598,9 +1620,9 @@ function heatResponse(r){
     jingle();setTimeout(jingle,250)}
 }
 function bankPop(amt,spill,scoop){
-  if(spill>0)return{t:'+'+Math.round(amt-spill),col:'#ffd166',c:'TILT! '+Math.round(spill)+' spilled',sub:'Cool off to stop the spill',age:0};
-  if(scoop>0)return{t:'+'+Math.round(amt+scoop),col:'#ffd166',c:'HOUSE TRAY +'+Math.round(scoop),sub:'Patience pays',age:0};
-  return{t:'+'+Math.round(amt),col:'#ffd166',c:'BANKED',sub:'',age:0};
+  if(spill>0)return{t:'+'+fmtN(amt-spill),col:'#ffd166',c:'TILT! '+fmtN(spill)+' spilled',sub:'Cool off to stop the spill',age:0};
+  if(scoop>0)return{t:'+'+fmtN(amt+scoop),col:'#ffd166',c:'HOUSE TRAY +'+fmtN(scoop),sub:'Patience pays',age:0};
+  return{t:'+'+fmtN(amt),col:'#ffd166',c:'BANKED',sub:'',age:0};
 }
 function trayPos(){const V=vegGeo();return{x:V.P+46,y:V.pf.y+44}}
 // the pole lives down the right-hand side of the playfield
@@ -1676,7 +1698,7 @@ function trayDraw(){
   ctx.beginPath();ctx.moveTo(T.x-28,T.y-6);ctx.lineTo(T.x+28,T.y-6);ctx.lineTo(T.x+22,T.y+4);ctx.lineTo(T.x-22,T.y+4);ctx.closePath();
   const g=ctx.createLinearGradient(0,T.y-6,0,T.y+4);g.addColorStop(0,'#fff1c0');g.addColorStop(1,'#8a5a12');ctx.fillStyle=g;ctx.fill();
   ctx.textAlign='center';ctx.textBaseline='top';ctx.font='400 9px Bungee,Rubik,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#12061a';
-  const lab='HOUSE TRAY '+Math.round(amt);ctx.strokeText(lab,T.x,T.y+7);ctx.fillStyle='#ffd166';ctx.fillText(lab,T.x,T.y+7);ctx.restore();
+  const lab='HOUSE TRAY '+fmtN(amt);ctx.strokeText(lab,T.x,T.y+7);ctx.fillStyle='#ffd166';ctx.fillText(lab,T.x,T.y+7);ctx.restore();
 }
 // hot seat spotlight on your pile, and the TILT sign
 const TILTSIGN={c:null};
@@ -1891,7 +1913,7 @@ function subscribeEvents() {
       const who = (ONLINE.members.find(m => m.id === ev.actor) || {}).name || 'Someone';
       if (ev.kind === 'cashed') { if (mode === 'pot' && !pot.busy) gustHit(ev.amount == null ? Infinity : Number(ev.amount)); else if (myShields() > 0) toast('Your shield held!', 'Someone cashed in, but your pot is safe.'); else toast('You blew it', 'Someone cashed in.'); setTimeout(netRefresh, 1500); }
       else if (ev.kind === 'tilt') { toast(who + ' TILTED!', 'Their cash-ins are spilling into the house tray.'); netRefresh(); }
-      else if (ev.kind === 'scoop') { toast(who + ' scooped the house tray', '+' + Math.round(Number(ev.amount) || 0) + ' for being patient.'); netRefresh(); }
+      else if (ev.kind === 'scoop') { toast(who + ' scooped the house tray', '+' + fmtN(Number(ev.amount) || 0) + ' for being patient.'); netRefresh(); }
       else if (ev.kind === 'shielded') toast(who + "'s shield held", 'Their pot survived the cash-in.');
       else if (ev.kind === 'caught') toast(who + ' got caught', 'They cashed in with an orb waiting.');
       else if (ev.kind === 'joined') { toast('Orb', who + ' joined the game'); netRefresh(); }
@@ -1938,7 +1960,7 @@ async function cashInOnline() {
   pot.busy = true;
   let r;
   try { r = await rpc('cash_in'); } catch (e) { pot.busy = false; flash(e.message); return; }
-  if (Number(r.won_truce) > 0) { pops.push({ t: '+' + r.won_truce, col: '#5fe0b0', c: 'TRUCE WON', sub: 'Nerves of steel', age: 0 }); popSound(); }
+  if (Number(r.won_truce) > 0) { pops.push({ t: '+' + fmtN(r.won_truce), col: '#5fe0b0', c: 'TRUCE WON', sub: 'Nerves of steel', age: 0 }); popSound(); }
   if (Number(r.broke_truce) > 0) { pops.push({ t: '-' + r.broke_truce, col: '#ff6b57', c: 'TRUCE BROKEN', sub: 'Everyone saw that', age: 0 }); shake = 0.3; }
   ONLINE.group.truce = null; renderTruce();
   heatResponse(r);
@@ -2016,7 +2038,7 @@ function renderTruce() {
   $('trucebar').hidden = !tr;
   if (!tr) { if (!cashInOnline.sure) { $('cashin').classList.remove('danger', 'go'); $('cashin').textContent = 'Cash in'; } return; }
   const v = Math.floor(truceValue()), open = v >= tr;
-  const txt = open ? 'GO! First to cash in wins ' + v : 'TRUCE · hold… ' + v + ' / ' + tr;
+  const txt = open ? 'GO! First to cash in wins ' + fmtN(v) : 'TRUCE · hold… ' + fmtN(v) + ' / ' + fmtN(tr);
   if ($('trucebar').textContent !== txt) $('trucebar').textContent = txt;
   $('trucebar').classList.toggle('go', open);
   if (!cashInOnline.sure) {
@@ -2231,7 +2253,7 @@ async function showResults(raise) {
   try {
     const rows = await rpc('results');
     $('resultsList').innerHTML = rows.map((r, i) => '<li><b>' + (i + 1) + '.</b> ' + esc(r.name) + (r.id === ONLINE.me.id ? ' (you)' : '') +
-      '<span>' + Number(r.score).toLocaleString() + '</span></li>').join('');
+      '<span>' + fmtN(Number(r.score)) + '</span></li>').join('');
     $('resultsWinner').textContent = rows[0] ? rows[0].name + ' wins!' : 'Round over';
     $('resultsAgain').hidden = false;
     $('resultsui').classList.add('show');
@@ -2278,7 +2300,7 @@ function labInit() {
   LAB.players = names.slice(0, 1 + LAB.opts.bots).map((n, i) => ({ id: i ? 'bot' + i : 'me', name: n, photo: null, banked: 0, base: 0, since: now, ready: i > 0, can_fire: false, inventory: {}, immune: 0, streak: 0, slot: 0, iconAt: 0, shields: 0 }));
   LAB.balls = []; LAB.duels = []; labSpeed();
 }
-function labSpeed() { const g = LAB.g, d = g.duration / 60; g.rate = Math.round(g.cap / Math.max(d / 21, 0.5 / 60) * 100) / 100; g.wild_hours = Math.max(1 / 60, d / 672); g.stuck_hours = Math.max(1 / 60, d / 14); g.immune_hours = Math.max(1 / 60, d / 56); g.quiet = d >= 24; }
+function labSpeed() { const g = LAB.g, d = g.duration / 60, r = Math.max(1000 / Math.max(d / 21, 0.5 / 60), 144000); g.rate = Math.round(r * 100) / 100; g.cap = Math.round(r * Math.max(d / 21, 0.5 / 60)); g.drain = Math.round(15 * g.cap / 10) / 100; g.penalty = Math.round(50 * g.cap / 1000); g.stuck = Math.round(200 * g.cap / 1000); g.wild_hours = Math.max(1 / 60, d / 672); g.stuck_hours = Math.max(1 / 60, d / 14); g.immune_hours = Math.max(1 / 60, d / 56); g.quiet = d >= 24; }
 const labP = id => LAB.players.find(p => p.id === id);
 const labEnded = () => !!(LAB.g.deadline && labNow() >= LAB.g.deadline);
 function labPend(p) {
@@ -2286,7 +2308,7 @@ function labPend(p) {
   const hrs = Math.max(0, (Math.min(labNow(), g.deadline) - p.since) / 3.6e6), others = LAB.players.filter(o => o !== p);
   let mult = 1;
   if (others.length && others.every(o => o.banked > p.banked) && p.banked < 0.9 * Math.min(...others.map(o => o.banked))) mult = 1.25;
-  return Math.min(g.cap, p.base + g.rate * hrs * mult);
+  return p.base + g.rate * hrs * mult;
 }
 function labEvent(kind, actor, amount) { if (LAB.mute) return; if (LAB.handler) setTimeout(() => LAB.handler({ new: { kind, actor, group_id: 'lab', amount: amount ?? null } }), 60); }
 const labCool = () => Math.min(900, Math.max(5, LAB.g.duration * 60 / 50));
@@ -2446,7 +2468,7 @@ function labTick() {
   for (const b of LAB.balls) {
     const lim = g.stuck_hours * 3.6e6;
     if ((b.status === 'waiting' && now - b.created > lim) || (b.status === 'playing' && now - b.opened > Math.max(lim, 600000))) {
-      b.status = 'exploded'; const t = labP(b.target); t.banked = Math.max(0, t.banked - 200); labEvent('exploded', b.target);
+      b.status = 'exploded'; const t = labP(b.target); t.banked = Math.max(0, t.banked - (LAB.g.stuck || 200)); labEvent('exploded', b.target);
       const alt = LAB.players.filter(o => o.id !== b.target); if (alt.length) labTarget(alt[Math.floor(Math.random() * alt.length)].id, null, b.modifier);
     }
   }
@@ -2528,7 +2550,7 @@ function labAutoTruce() {
   if (g.duration >= 1440) { const h = new Date(now).getHours(); if (h >= 22 || h < 8) return; }
   if (Math.random() >= Math.min(0.3, 3 / g.duration) / 60) return;
   const top = Math.max(0, ...LAB.players.map(labPend));
-  g.truce = Math.round(Math.min(g.cap * 1.5, Math.max(150, top * (1.2 + Math.random() * 0.4))) / 10) * 10; g.truce_at = now; g.truce_rate = g.truce / (6 + Math.random() * 14); labEvent('truce', null);
+  g.truce = Math.round(Math.max(g.cap * 0.15, top * (1.2 + Math.random() * 0.4)) / 10) * 10; g.truce_at = now; g.truce_rate = g.truce / (6 + Math.random() * 14); labEvent('truce', null);
 }
 // the lab saves itself, so a long test survives the phone closing the app
 function labSave() { if (!LAB.g) return; try { localStorage.setItem('orbLab', JSON.stringify({ g: LAB.g, players: LAB.players.map(p => Object.assign({}, p, { photo: null })), balls: LAB.balls, duels: LAB.duels, opts: LAB.opts, lastWild: LAB.lastWild, lastRun: LAB.lastRun || Date.now() })); } catch (e) {} }
@@ -2540,7 +2562,7 @@ function labBotsLine() {
   if (!LAB.opts.lifelike || !LAB.g || !LAB.g.started_at) return 'Bots wait for the game to start.';
   const fmt = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s >= 3600 ? Math.floor(s / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm' : s >= 60 ? Math.floor(s / 60) + 'm' : s + 's'; };
   return LAB.players.filter(p => p.id !== 'me').map(p => { const L = labBotLife(p), z = LAB.g.duration >= 1440 && labAsleep(L, Date.now());
-    return '<b>' + p.name + '</b> ' + L.style + ' · pot ' + Math.round(labPend(p)) + ' · ' + (L.solveAt ? 'playing the ball game' : (z ? 'asleep, ' : '') + 'looks in ' + fmt(L.next - Date.now())) + ' · cashed ' + L.cashes + '×'; }).join('<br>');
+    return '<b>' + p.name + '</b> ' + L.style + ' · pot ' + fmtN(labPend(p)) + ' · banked ' + fmtN(p.banked) + ' · ' + (L.solveAt ? 'playing the ball game' : (z ? 'asleep, ' : '') + 'looks in ' + fmt(L.next - Date.now())) + ' · cashed ' + L.cashes + '×'; }).join('<br>');
 }
 function labClient() {
   return {
@@ -2574,7 +2596,7 @@ const LABJUMPS = [
   ['Barrel', async () => { labEnsureStarted(); labCloseAll(); const me = labP('me'); me.can_fire = true; for (const k of Object.keys(MODS)) if (k !== 'quickdraw' || LAB.g.duration <= 10) me.inventory[k] = Math.max(1, me.inventory[k] || 0); await netRefresh(); mode = 'pot'; goPot(); $('fireBtn').onclick(); }],
   ['Peggle board', async () => { labEnsureStarted(); labCloseAll(); const me = labP('me'); me.can_fire = true; const m = [...labMods][0] || null; if (m) me.inventory[m] = Math.max(1, me.inventory[m] || 0); await netRefresh(); openPeg(m); }],
   ['Backfire armed board', async () => { await LABJUMPS[10][1](); armed = true; openPeg(peg.mod); }],
-  ['Truce', async () => { labEnsureStarted(); await labGoPot(); const g = LAB.g; g.truce = LAB.opts.truceTarget; g.truce_at = labNow(); g.truce_rate = LAB.opts.truceTarget / LAB.opts.truceSecs; labEvent('truce', null); }],
+  ['Truce', async () => { labEnsureStarted(); await labGoPot(); const g = LAB.g; g.truce = Math.round(Math.max(LAB.opts.truceTarget, Math.max(...LAB.players.map(labPend)) * 1.3) / 10) * 10; g.truce_at = labNow(); g.truce_rate = LAB.opts.truceTarget / LAB.opts.truceSecs; labEvent('truce', null); }],
   ['Quickdraw: bot challenges you', async () => { labEnsureStarted(); await labGoPot(); const me = labP('me'); LAB.duels.push({ id: 'duel' + Math.random().toString(36).slice(2), challenger: 'bot1', target: 'me', prize: Math.max(50, Math.round((labP('bot1').banked + me.banked) / 4)), status: 'pending', created: labNow() }); labEvent('duel', 'bot1'); }],
   ['Quickdraw: you challenge a bot', async () => { labEnsureStarted(); labCloseAll(); const me = labP('me'); me.can_fire = true; me.inventory.quickdraw = 1; await netRefresh(); openPeg('quickdraw'); }],
   ['Slot machine', async () => { labEnsureStarted(); await labGoPot(); labP('me').slot = Math.max(3, Math.min(9, pot.icons.length || 5)); await netRefresh(); }],
@@ -2621,12 +2643,12 @@ function buildLabPanel() {
   const sl = (id, label, min, max, step, get, set, fmt) => ({ id, label, min, max, step, get, set, fmt: fmt || (v => v) });
   const DURS2 = [[5, '5 min'], [10, '10 min'], [60, '1 hour'], [1440, '1 day'], [4320, '3 days'], [10080, '7 days']];
   const VARS = [
-    sl('pend', 'Your pot right now', 0, 5000, 10, () => Math.round(labPend(labP('me'))), v => { const me = labP('me'); me.base = v; me.since = labNow(); }),
-    sl('bank', 'Your banked score', 0, 20000, 50, () => Math.round(labP('me').banked), v => { labP('me').banked = v; }),
-    sl('cap', 'Pot cap', 100, 5000, 50, () => LAB.g.cap, v => { LAB.g.cap = v; }),
-    sl('rate', 'Pot fills per second', 0, 200, 1, () => Math.round(LAB.g.rate / 3600 * 10) / 10, v => { LAB.g.rate = v * 3600; }),
-    sl('drain', 'Ball drain per second', 0, 100, 1, () => LAB.g.drain, v => { LAB.g.drain = v; }),
-    sl('penalty', 'Wrong-spot penalty', 0, 500, 10, () => LAB.g.penalty, v => { LAB.g.penalty = v; }),
+    sl('pend', 'Your pot right now', 0, 1000000, 100, () => Math.round(labPend(labP('me'))), v => { const me = labP('me'); me.base = v; me.since = labNow(); }),
+    sl('bank', 'Your banked score', 0, 5000000, 500, () => Math.round(labP('me').banked), v => { labP('me').banked = v; }),
+    sl('cap', 'Reference pot (pile size, scales penalties)', 100, 500000, 100, () => LAB.g.cap, v => { LAB.g.cap = v; }),
+    sl('rate', 'Pot fills per second', 0, 5000, 1, () => Math.round(LAB.g.rate / 3600 * 10) / 10, v => { LAB.g.rate = v * 3600; }),
+    sl('drain', 'Ball drain per second', 0, 5000, 1, () => LAB.g.drain, v => { LAB.g.drain = v; }),
+    sl('penalty', 'Wrong-spot penalty', 0, 20000, 10, () => LAB.g.penalty, v => { LAB.g.penalty = v; }),
     sl('bots', 'Bot players', 1, 4, 1, () => LAB.opts.bots, v => { LAB.opts.bots = v; const keep = LAB.players.slice(0, 1 + v); const names = ['You', 'Ana', 'Ben', 'Cal', 'Dee'];
       while (keep.length < 1 + v) { const i = keep.length; keep.push({ id: 'bot' + i, name: names[i], photo: null, banked: 0, base: 0, since: labNow(), ready: true, can_fire: false, inventory: {}, immune: 0, streak: 0 }); } LAB.players = keep; }),
     sl('botRate', 'Fixed bot cash-ins per minute (lifelike bots off)', 0, 20, 1, () => LAB.opts.botRate, v => { LAB.opts.botRate = v; }),

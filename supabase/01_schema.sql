@@ -144,7 +144,7 @@ begin
   return p;
 end $$;
 
--- Pending points right now: grows at pot_rate per hour up to the cap, frozen at the secret lock.
+-- Pending points right now: grows at pot_rate per hour with no upper limit, frozen at the secret lock.
 -- The last-placed player gets a hidden 25% boost while under 90% of the next player.
 create or replace function public._pending(p public.players, g public.groups) returns numeric
 language plpgsql stable security definer set search_path = public as $$
@@ -157,7 +157,7 @@ begin
      and not exists(select 1 from public.players where group_id = p.group_id and id <> p.id and banked <= p.banked) then
     mult := 1.25;
   end if;
-  return least(g.pot_cap, p.pending_base + g.pot_rate * hrs * mult);
+  return p.pending_base + g.pot_rate * hrs * mult;
 end $$;
 
 -- Freeze everyone's score the first time anything happens after the secret lock.
@@ -193,15 +193,21 @@ begin
   return json_build_object('code', c);
 end $$;
 
--- Game speed follows its length. A 7-day game: pots fill in ~8h, orbs go off after 12h ignored.
--- A 1-hour game: pots fill in ~3 minutes, orbs go off after ~4 minutes. Quiet hours only for games of a day or more.
+-- Game speed follows its length. Pots have no limit and fill at least 2,400 a minute (40 a second), so the pot
+-- always out-earns tapping icons (about 1,000 a minute flat out); very short games fill faster than that.
+-- pot_cap is now the "reference pot": what a pot holds after 1/21 of the game. It sizes the coin pile and scales
+-- everything measured against a pot: ball-game drain, wrong-spot penalty, exploding orbs and truce targets.
+-- Orbs go off after 1/14 of the game ignored. Quiet hours only for games of a day or more.
 create or replace function public._apply_speed(gid uuid) returns void
 language plpgsql security definer set search_path = public as $$
-declare d numeric;
+declare d numeric; r numeric; ref numeric;
 begin
   select duration_minutes / 60.0 into d from public.groups where id = gid;
+  r := greatest(1000 / greatest(d / 21.0, 0.5 / 60.0), 144000);
+  ref := round(r * greatest(d / 21.0, 0.5 / 60.0));
   update public.groups set
-    pot_rate = round(pot_cap / greatest(d / 21.0, 0.5 / 60.0), 2),
+    pot_rate = round(r, 2), pot_cap = ref,
+    drain_per_sec = round(15 * ref / 1000.0, 2), wrong_penalty = round(50 * ref / 1000.0), stuck_penalty = round(200 * ref / 1000.0),
     wild_hours = greatest(1 / 60.0, d / 672.0),
     stuck_hours = greatest(1 / 60.0, d / 14.0),
     immune_hours = greatest(1 / 60.0, d / 56.0),
@@ -688,14 +694,14 @@ begin
     end loop;
 
     -- truces: about three per game, never in the last 15% and never in quiet hours (games of a day or more).
-    -- The target sits above everyone's pot: 20 to 60% over the biggest pot, at least 150, at most 1.5x the cap
+    -- The target sits above everyone's pot: 20 to 60% over the biggest pot, and at least 15% of the reference pot
     if g.truce_target is null and (select count(*) from public.players where group_id = g.id) >= 2
        and now() > g.started_at + interval '1 minute'
        and now() < g.deadline - make_interval(secs => (g.duration_minutes * 60 * 0.15)::int)
        and not public._quiet(g)
        and random() < least(0.3, 3.0 / g.duration_minutes) then
       update public.groups set truce_at = now(),
-             truce_target = round(least(g.pot_cap * 1.5, greatest(150,
+             truce_target = round((greatest(g.pot_cap * 0.15,
                (select coalesce(max(public._pending(p, g)), 0) from public.players p where p.group_id = g.id) * (1.2 + random() * 0.4))) / 10) * 10,
              truce_rate = null
        where id = g.id;
