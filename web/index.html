@@ -752,8 +752,8 @@ function buildBoard(nl){
   for(let k=0;k<200&&bumpers.length<3;k++)addBumper(R(L,sep),playTop+PH*R(0.25,0.85),R(15,19));
   for(let k=0;k<600&&pins.length<44;k++){const x=R(L,sep),y=R(playTop,playBot);if(addPeg(x,y)){addPeg(x+27,y+8);if(Math.random()<.5)addPeg(x-27,y+8)}}
   // peg types: 3 gold (+50), maybe 1 split, a quarter grey (-10 each)
-  const sh=shuffle(pins.slice());sh.slice(0,3).forEach(p=>p.t='gold');if(sh[3]&&Math.random()<.8)sh[3].t='split';
-  sh.slice(4,4+Math.round(pins.length*0.25)).forEach(p=>p.t='grey');
+  const sh=shuffle(pins.slice()),ng=5+Math.floor(Math.random()*3),ns=1+(Math.random()<0.5?1:0);sh.slice(0,ng).forEach(p=>p.t='gold');sh.slice(ng,ng+ns).forEach(p=>p.t='split');
+  sh.slice(ng+ns,ng+ns+Math.round(pins.length*0.25)).forEach(p=>p.t='grey');
   return{L,RO,sep,sepTop,top,base,ah,arch,archY,walls,lw,dividers,flips,fl:flips[0],bumpers,diamonds,pins,rails,slings,plX:(sep+RO)/2,plTop:g.floor-54,id:Math.random()};
 }
 function openPeg(mod){
@@ -1237,12 +1237,18 @@ function potStep(dt){
   pot.iconT-=dt;
   if(pot.iconT<=0&&!pot.busy&&!frozen&&pot.coins.length>8&&!$('slotui').classList.contains('show')){
     pot.iconT=2.5+Math.random()*3.5;
-    const side=Math.random()<.5?0.2:0.8,n=ICONS[Math.floor(Math.random()*ICONS.length)];
-    pot.drops.push({n,x:W*side+(Math.random()-.5)*W*0.15,y:G.top-30,vx:(W/2-W*side)*0.25,vy:20,rot:(Math.random()-.5)*2,vr:(Math.random()-.5)*6,size:36+Math.random()*10});
+    // aim for the emptiest part of the pile: try a dozen spots and keep the one furthest from the other icons
+    const n=ICONS[Math.floor(Math.random()*ICONS.length)],others=pot.icons.concat(pot.drops).map(d=>d.tx!=null?d.tx:d.x);
+    let cols=[];for(let c=0;c<G.n;c++)if((pot.h[c]|0)>=2)cols.push(c);if(cols.length<3)cols=[...Array(G.n).keys()].filter(c=>c>G.n*0.15&&c<G.n*0.85);
+    let tx=W/2,best=-1;for(let k=0;k<12;k++){const c=cols[Math.floor(Math.random()*cols.length)],x=Math.max(W*0.1,Math.min(W-78,(c+.5)*G.cw)),d=others.length?Math.min(...others.map(o=>Math.abs(o-x))):W;if(d>best){best=d;tx=x}}
+    const side=tx<W/2?0.12:0.88,x0=W*side,surf=G.ground-(pot.h[Math.max(0,Math.min(G.n-1,Math.floor(tx/G.cw)))]|0)*G.ch,t=Math.sqrt(2*Math.max(60,surf-(G.top-30))/900);
+    pot.drops.push({n,x:x0,tx,y:G.top-30,vx:(tx-x0)/t,vy:20,rot:(Math.random()-.5)*2,vr:(Math.random()-.5)*6,size:36+Math.random()*10});
   }
   for(const d of pot.drops){d.vy+=900*dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.rot+=d.vr*dt}
   pot.drops=pot.drops.filter(d=>{const col=Math.max(0,Math.min(G.n-1,Math.floor(d.x/G.cw))),surf=G.ground-(pot.h[col]|0)*G.ch-d.size*0.3;
     if(d.y<surf)return true;
+    // slide to the nearest spot where it doesn't overlap another icon (so three of a kind are always tappable)
+    {const clear=x=>pot.icons.every(o=>Math.abs(o.x-x)>=(o.size+d.size)*0.5);if(!clear(d.x))for(let k=1;k<=24;k++){const x=d.x+(k%2?1:-1)*Math.ceil(k/2)*10;if(x>W*0.08&&x<W-78&&clear(x)){d.x=x;break}}}
     d.y=surf;d.rot=(Math.random()-.5)*0.6;pot.icons.push(d);if(pot.icons.length>9)pot.icons.shift();
     pot.tw.push({x:d.x,y:d.y-d.size*0.4,age:0,big:true});return false});
   // banked coins dribble off the front lip now and then
@@ -2361,7 +2367,7 @@ function labFire(pid, targets, mod, bonus) {
   if (!p.can_fire) throw new Error('your barrel is empty');
   if (labEnded()) throw new Error('the round is over');
   if (mod) { if (!(p.inventory[mod] > 0)) throw new Error('you have no ' + mod + ' banked'); p.inventory[mod]--; }
-  p.banked = Math.max(0, p.banked + Math.max(-300, Math.min(150, bonus || 0))); p.can_fire = false;
+  p.banked = Math.max(0, p.banked + Math.max(-300, Math.min(350, bonus || 0))); p.can_fire = false;
   const out = [];
   for (const tid of [...new Set(targets)].slice(0, 2)) {
     let t = labP(tid), red = false; if (!t) continue;

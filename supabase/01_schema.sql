@@ -590,8 +590,8 @@ begin
     update public.players set inventory = jsonb_set(inventory, array[p_mod], to_jsonb((inventory ->> p_mod)::int - 1)) where id = p.id;
   end if;
   -- gold pegs hit on the way down
-  -- board result: gold pegs add (up to 150), grey pegs take away (up to 300)
-  update public.players set banked = greatest(0, banked + greatest(-300, least(150, coalesce(p_bonus, 0)))), can_fire = false where id = p.id;
+  -- board result: gold pegs add (up to 350), grey pegs take away (up to 300)
+  update public.players set banked = greatest(0, banked + greatest(-300, least(350, coalesce(p_bonus, 0)))), can_fire = false where id = p.id;
   foreach tid in array (select array(select distinct x from unnest(p_targets) x limit 2)) loop
     select * into t from public.players where id = tid and group_id = g.id;
     if not found then continue; end if;
