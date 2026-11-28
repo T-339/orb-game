@@ -179,7 +179,7 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
   <div class="slotwin" id="slotWin"></div>
   <p id="slotSpins"></p>
   <button id="slotSpin" class="spinbtn">SPIN</button><button id="slotDone" class="spinbtn" hidden>Collect</button>
-  <p class="slotpays">3 diamonds 1000 · 3 sevens 500 · 3 BARs 250 · 3 bells 150 · any pair pays double the icon · a cherry pays 10</p>
+  <p class="slotpays">3 diamonds 1000 · 3 sevens 500 · 3 BARs 250 · 3 bells 150 · any pair pays double the icon · a cherry pays 10 · 3 shields: a shield that saves your pot once</p>
 </div></div>
 <div id="labbar" hidden><button id="labBtn" aria-label="Open the test lab">LAB</button></div>
 <div class="drawer" id="labpanel" role="dialog" aria-label="Test lab"></div>
@@ -837,8 +837,8 @@ $('removeTile').onclick=()=>{tile=null;saveTile();flash('Tile removed')};
 let potRun=null;
 const pot={gone:[],flo:[],news:[],icons:[],drops:[],dribT:0,iconT:2,pend:0,bank:0,coins:[],fall:[],flying:[],h:[],count:0,wind:0,busy:false,tw:[],saveT:0};
 try{const sv=JSON.parse(localStorage.getItem('orbPot')||'null');
-  if(sv){pot.bank=sv.bank||0;pot.pend=Math.min(S.potCap,(sv.pend||0)+S.potRate*Math.max(0,(Date.now()-(sv.t||Date.now()))/1000))}}catch(e){}
-function savePot(){try{localStorage.setItem('orbPot',JSON.stringify({bank:pot.bank,pend:pot.pend,t:Date.now()}))}catch(e){}}
+  if(sv){pot.bank=sv.bank||0;pot.shields=sv.shields||0;pot.pend=Math.min(S.potCap,(sv.pend||0)+S.potRate*Math.max(0,(Date.now()-(sv.t||Date.now()))/1000))}}catch(e){}
+function savePot(){try{localStorage.setItem('orbPot',JSON.stringify({bank:pot.bank,pend:pot.pend,shields:pot.shields||0,t:Date.now()}))}catch(e){}}
 const SLOPE=3;
 const SPR={};
 const ICONS=['seven','bell','lemon','cherry','bar','diamond','clover','barblue','melon','grapes','crown','horseshoe','star','orange','heart','coin'];
@@ -850,6 +850,21 @@ function slotPay(r){if(r[0]===r[1]&&r[1]===r[2])return TRIPLE[r[0]];if(r[0]===r[
 const FX=['glint','starburst','ring','glitter','pinkring','shower','burst','flare'];
 for(const n of [...[0,1,2,3,4,5,6,7].map(i=>'coin'+i),...ICONS.map(i=>'icon_'+i),...FX.map(i=>'fx_'+i)]){
   const im=new Image();im.onload=()=>{SPR[n]=im};im.onerror=()=>{};im.src='sprites/'+n+'.png';
+}
+{const im=new Image();im.onload=()=>{SPR.icon_shield=im};im.src='sprites/icon_shield.png'}
+function myShields(){return ONLINE&&ONLINE.me?(ONLINE.me.shields|0):(pot.shields|0)}
+function clang(){
+  if(!ac)return;
+  try{const t=ac.currentTime;for(const[m,v,d]of[[1,0.16,1.4],[2.76,0.07,0.9],[5.4,0.04,0.6],[8.93,0.02,0.35]]){const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=520*m;
+    g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(0.0005,t+d);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d+0.05)}}catch(e){}
+  noiseBurst(0.12,3000,1200,0.15);
+}
+// someone cashed in, but your shield takes the hit and your pot stays put
+function shieldBlock(){
+  ensureAudio();pot.shieldFx=1.8;pot.wind=1.0;clang();noiseBurst(1.0,300,1600,0.25);navigator.vibrate&&navigator.vibrate([40,30,120]);
+  if(ONLINE&&ONLINE.me)ONLINE.me.shields=Math.max(0,(ONLINE.me.shields|0)-1);else{pot.shields=Math.max(0,(pot.shields|0)-1);savePot()}
+  pops.push({t:'SHIELD!',col:'#d8e6f2',c:'Your shield held',sub:'Your pot is safe',age:0});
+  vegFx('win');
 }
 function potGeo(){const cw=16,ch=6,n=Math.max(8,Math.ceil(W/cw)),area=n*n*(SLOPE+1)/4,ground=H-250;return{cw,ch,n,ground,shelf:ground+10,lip:ground+46,top:Math.max(190,H*0.24),cv:S.potCap/(area*1.15)}}
 function gauss(){return(Math.random()+Math.random()+Math.random()-1.5)/1.5}
@@ -985,25 +1000,29 @@ async function slotSpin(){
   if(slotState.busy||slotState.spins<1)return;slotState.busy=true;$('slotSpin').disabled=true;$('slotWin').textContent='';
   // each spin uses up one icon from your pile
   const ic=pot.icons.pop();if(ic)popIcon(ic);
-  const all=REEL.map(r=>r[0]),stop=[false,false,false];
+  const all=REEL.map(r=>r[0]).concat('shield'),stop=[false,false,false];
   const anim=setInterval(()=>{for(let k=0;k<3;k++)if(!stop[k]){$('reel'+k).src='sprites/icon_'+all[Math.floor(Math.random()*all.length)]+'.png';tick()}},70);
   let res;
   try{
     if(ONLINE){res=await rpc('slot_spin');}
+    else if(Math.random()<0.1){pot.shields=(pot.shields|0)+1;savePot();res={reels:['shield','shield','shield'],payout:0,shield:true,shields:pot.shields,spins_left:slotState.spins-1}}
     else{const reels=slotRoll();const pay=slotPay(reels);pot.bank+=pay;savePot();res={reels,payout:pay,spins_left:slotState.spins-1}}
   }catch(e){clearInterval(anim);slotState.busy=false;$('slotSpin').disabled=false;slotState.spins=0;renderSlot();$('slotWin').textContent=e.message;return}
   for(let k=0;k<3;k++){await new Promise(r=>setTimeout(r,k?320:620));stop[k]=true;$('reel'+k).src='sprites/icon_'+res.reels[k]+'.png';$('reel'+k).parentElement.classList.add('thunk');setTimeout(()=>$('reel'+k).parentElement.classList.remove('thunk'),180)}
   clearInterval(anim);
   slotState.spins=res.spins_left;slotState.total+=res.payout;if(res.banked!=null)pot.bank=Number(res.banked);
+  if(res.shields!=null&&ONLINE&&ONLINE.me)ONLINE.me.shields=Number(res.shields);
   const big=res.payout>=150;
-  $('slotWin').textContent=res.payout?(res.reels[0]===res.reels[1]&&res.reels[1]===res.reels[2]?(big?'JACKPOT! ':'THREE OF A KIND! ')+'+'+res.payout:'+'+res.payout):'No win';
+  $('slotWin').textContent=res.shield?'SHIELD! Saves your pot once':res.payout?(res.reels[0]===res.reels[1]&&res.reels[1]===res.reels[2]?(big?'JACKPOT! ':'THREE OF A KIND! ')+'+'+res.payout:'+'+res.payout):'No win';
+  if(res.shield){clang();navigator.vibrate&&navigator.vibrate([60,40,160]);vegFx('win')}
   $('slotui').classList.toggle('jackpot',big);if(big)vegFx('win');
   if(res.payout){popSound();if(big){jingle();navigator.vibrate&&navigator.vibrate([80,40,80,40,240])}}
   slotState.busy=false;$('slotSpin').disabled=false;renderSlot();
 }
 function tick(){if(!ac)return;try{const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=320+Math.random()*80;g.gain.setValueAtTime(0.015,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.03);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+0.04)}catch(e){}}
-function windAway(){
+function windAway(noShield){
   ensureAudio();if(mode!=='pot'||pot.busy)return;
+  if(noShield!==true&&myShields()>0&&pot.pend>=1)return shieldBlock();
   const lost=Math.round(pot.pend);potClear('wind');pot.pend=0;pot.wind=1.4;savePot();noiseBurst(1.3,300,1800,0.5);
   navigator.vibrate&&navigator.vibrate(80);
   toast('Orb','You lost the game.'+(lost?' Someone cashed in and '+lost+' blew away.':' Someone cashed in.'));
@@ -1049,7 +1068,7 @@ function potStep(dt){
   pot.fall=pot.fall.filter(c=>{const col=Math.max(0,Math.min(G.n-1,Math.floor(c.x/G.cw)));if(c.y<G.ground-(pot.h[col]|0)*G.ch)return true;settle(col,G);return false});
   for(const f of pot.flying){f.age+=dt;if(f.delay&&f.age<f.delay)continue;f.vy+=f.g*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.rot+=f.vr*dt}
   pot.flying=pot.flying.filter(f=>f.age<5&&f.y<H+60&&f.y>-120&&f.x>-80&&f.x<W+80);
-  pot.wind=Math.max(0,pot.wind-dt);
+  pot.wind=Math.max(0,pot.wind-dt);pot.shieldFx=Math.max(0,(pot.shieldFx||0)-dt);
   for(const n of pot.news)n.age+=dt;pot.news=pot.news.filter(n=>n.age<5);
   for(const g of pot.gone)g.age+=dt;pot.gone=pot.gone.filter(g=>g.age<0.35);
   for(const f of pot.flo){f.age+=dt;f.y-=50*dt}pot.flo=pot.flo.filter(f=>f.age<1.2);
@@ -1140,6 +1159,12 @@ function potDraw(){
   ctx.fillStyle=lip;ctx.fillRect(0,G.lip,W,46);
   // (banked is drawn big in the background)
   vegDrawFrame();
+  // shield badge: top-left of the playfield, bobbing gently; the count shows if you hold more than one
+  {const n=myShields();if(n>0&&SPR.icon_shield){const V=vegGeo(),sx=V.P+36,sy=V.pf.y+62+Math.sin(now*1.6)*3,sz=56;
+    const gl=ctx.createRadialGradient(sx,sy,4,sx,sy,sz*0.9);gl.addColorStop(0,'#bfe6ff55');gl.addColorStop(1,'#bfe6ff00');ctx.fillStyle=gl;ctx.fillRect(sx-sz,sy-sz,sz*2,sz*2);
+    drawIcon('shield',sx,sy,sz,Math.sin(now*0.9)*0.06);
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 12px Rubik,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#12061a';
+    const lab=n>1?'SHIELD ×'+n:'SHIELD';ctx.strokeText(lab,sx,sy+sz*0.62);ctx.fillStyle='#e6f2ff';ctx.fillText(lab,sx,sy+sz*0.62)}}
   // coins in flight: spilling off the lip, blown away, or scattered
   for(const f of pot.flying){if(f.delay&&f.age<f.delay)continue;
     if(f.icon)drawIcon(f.icon,f.x,f.y,f.size,f.rot);else drawCoinS(f.x,f.y,G.cw*0.62,0.5,.6,Math.floor(f.rot*1.3+8000))}
@@ -1150,6 +1175,10 @@ function potDraw(){
     ctx.lineWidth=5;ctx.strokeStyle='#2a1208';ctx.strokeText(f.t,f.x,f.y);ctx.fillStyle=f.big?'#5fe0b0':'#ffd166';ctx.fillText(f.t,f.x,f.y);ctx.globalAlpha=1}
   // sparkles
   for(const t of pot.tw){const r=(t.big?6:3.5)*Math.sin(Math.PI*t.age/0.6);if(r>0)drawGlint(t.x,t.y,r)}
+  // shield block: a big shield slams down over the pile and the wind breaks around it
+  if(pot.shieldFx>0){const k=1-pot.shieldFx/1.8,sc=k<0.15?0.4+k/0.15*0.8:1.2-Math.min(0.15,(k-0.15)*0.3),a=Math.min(1,pot.shieldFx/0.5),sy=G.ground-Math.max(90,pileH*0.6);
+    ctx.globalAlpha=a*0.5;const gl=ctx.createRadialGradient(W/2,sy,10,W/2,sy,160*sc);gl.addColorStop(0,'#cfeaff');gl.addColorStop(1,'#cfeaff00');ctx.fillStyle=gl;ctx.fillRect(0,sy-200,W,400);
+    ctx.globalAlpha=a;drawIcon('shield',W/2,sy,150*sc,0);ctx.globalAlpha=1}
   // ill wind
   if(pot.wind>0){ctx.strokeStyle='#cfe8ea';ctx.lineCap='round';for(let i=0;i<14;i++){const y=(i*97+now*30)%(H*0.8)+H*0.1,x=((now*900+i*173)%(W+300))-150;
     ctx.globalAlpha=Math.min(1,pot.wind)*0.35;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+60,y-10,x+140,y);ctx.stroke()}ctx.globalAlpha=1}
@@ -1388,7 +1417,7 @@ async function netRefresh(first) {
   // server values drive the pot; if it dropped since we last looked, someone cashed in
   if (!pot.busy && mode === 'pot') {
     const np = Number(st.me.pending);
-    if (!wasNull && st.group.started && ONLINE.inLobby === false && np < pot.pend - 1 && pot.pend > 3) windAway();
+    if (!wasNull && st.group.started && ONLINE.inLobby === false && np < pot.pend - 1 && pot.pend > 3) windAway(true);
     pot.pend = np; pot.bank = Number(st.me.banked);
   }
   S.potCap = Number(st.group.cap); S.potRate = Number(st.group.rate) / 3600;
@@ -1457,7 +1486,8 @@ function subscribeEvents() {
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'events', filter: 'group_id=eq.' + ONLINE.group.id }, ({ new: ev }) => {
       if (ev.actor === ONLINE.me.id) return;
       const who = (ONLINE.members.find(m => m.id === ev.actor) || {}).name || 'Someone';
-      if (ev.kind === 'cashed') { if (mode === 'pot' && !pot.busy) windAway(); else toast('Orb', 'You lost the game. Someone cashed in.'); setTimeout(netRefresh, 1500); }
+      if (ev.kind === 'cashed') { if (mode === 'pot' && !pot.busy) windAway(); else if (myShields() > 0) toast('Your shield held!', 'Someone cashed in, but your pot is safe.'); else toast('Orb', 'You lost the game. Someone cashed in.'); setTimeout(netRefresh, 1500); }
+      else if (ev.kind === 'shielded') toast(who + "'s shield held", 'Their pot survived the cash-in.');
       else if (ev.kind === 'caught') toast('Orb', who + ' has lost the game');
       else if (ev.kind === 'joined') { toast('Orb', who + ' joined the game'); netRefresh(); }
       else if (ev.kind === 'ready' || ev.kind === 'started') netRefresh();
@@ -1838,7 +1868,7 @@ function labInit() {
   const now = labNow();
   LAB.g = { name: 'Test lab', code: 'LAB000', duration: 1440, started_at: null, deadline: null, truce: null, truce_at: null, truce_rate: null, cap: 1000, rate: 0, drain: 15, penalty: 50, stuck_hours: 0, immune_hours: 0, wild_hours: 0, quiet: false };
   const names = ['You', 'Ana', 'Ben', 'Cal', 'Dee'];
-  LAB.players = names.slice(0, 1 + LAB.opts.bots).map((n, i) => ({ id: i ? 'bot' + i : 'me', name: n, photo: null, banked: 0, base: 0, since: now, ready: i > 0, can_fire: false, inventory: {}, immune: 0, streak: 0, slot: 0, iconAt: 0 }));
+  LAB.players = names.slice(0, 1 + LAB.opts.bots).map((n, i) => ({ id: i ? 'bot' + i : 'me', name: n, photo: null, banked: 0, base: 0, since: now, ready: i > 0, can_fire: false, inventory: {}, immune: 0, streak: 0, slot: 0, iconAt: 0, shields: 0 }));
   LAB.balls = []; LAB.duels = []; labSpeed();
 }
 function labSpeed() { const g = LAB.g, d = g.duration / 60; g.rate = Math.round(g.cap / Math.max(d / 21, 0.5 / 60) * 100) / 100; g.wild_hours = Math.max(1 / 60, d / 672); g.stuck_hours = Math.max(1 / 60, d / 14); g.immune_hours = Math.max(1 / 60, d / 56); g.quiet = d >= 24; }
@@ -1909,8 +1939,11 @@ function labCashIn(pid) {
   if (b) { b.status = 'playing'; b.opened = labNow(); p.base = pend / 2; p.since = labNow(); labEvent('caught', pid);
     return { caught: true, resumed: false, ball_id: b.id, modifier: b.modifier, pending: Math.round(pend / 2 * 100) / 100, banked: Math.round(p.banked), broke_truce: broke, won_truce: won }; }
   p.banked += pend; p.base = 0; p.since = labNow();
-  for (const o of LAB.players) if (o !== p && !LAB.balls.some(b => b.target === o.id && b.status === 'playing')) { o.base = 0; o.since = labNow(); }
+  const saved = LAB.players.filter(o => o !== p && o.shields > 0 && labPend(o) >= 1 && !LAB.balls.some(b => b.target === o.id && b.status === 'playing'));
+  for (const o of saved) o.shields--;
+  for (const o of LAB.players) if (o !== p && !saved.includes(o) && !LAB.balls.some(b => b.target === o.id && b.status === 'playing')) { o.base = 0; o.since = labNow(); }
   labEvent('cashed', pid);
+  for (const o of saved) labEvent('shielded', o.id);
   return { caught: false, amount: Math.round(pend), banked: Math.round(p.banked), broke_truce: broke, won_truce: won };
 }
 function labFire(pid, targets, mod, bonus) {
@@ -1939,7 +1972,7 @@ const LABRPC = {
     const me = labP('me'), g = LAB.g; labDuelExpire();
     if (g.deadline && labNow() > g.deadline + 15 * 60000) labReset();
     return { in_game: true, now: new Date().toISOString(),
-      me: { id: 'me', name: me.name, photo: me.photo, banked: Math.round(me.banked), pending: Math.round(labPend(me) * 100) / 100, inventory: me.inventory, can_fire: me.can_fire, ready: me.ready, slot_spins: me.slot || 0 },
+      me: { id: 'me', name: me.name, photo: me.photo, banked: Math.round(me.banked), pending: Math.round(labPend(me) * 100) / 100, inventory: me.inventory, can_fire: me.can_fire, ready: me.ready, slot_spins: me.slot || 0, shields: me.shields || 0 },
       group: { id: 'lab', name: g.name, code: g.code, deadline: g.deadline ? new Date(g.deadline).toISOString() : null, started: !!g.started_at, duration: g.duration,
         truce: g.truce, truce_at: g.truce_at ? new Date(g.truce_at).toISOString() : null, truce_rate: g.truce_rate, stuck_hours: g.stuck_hours, quiet: g.quiet,
         ended: labEnded(), rate: g.rate, cap: g.cap, drain: g.drain, penalty: g.penalty, is_admin: true },
@@ -1982,8 +2015,9 @@ const LABRPC = {
   },
   slot_spin() {
     const p = labP('me'); if (!(p.slot > 0)) throw new Error('no spins left'); if (labEnded()) { p.slot = 0; throw new Error('the round is over'); }
+    if (Math.random() < 0.1) { p.shields = (p.shields || 0) + 1; p.slot--; return { reels: ['shield', 'shield', 'shield'], payout: 0, shield: true, shields: p.shields, spins_left: p.slot, banked: Math.round(p.banked) }; }
     const reels = slotRoll(), pay = slotPay(reels); p.banked += pay; p.slot--;
-    return { reels, payout: pay, spins_left: p.slot, banked: Math.round(p.banked) };
+    return { reels, payout: pay, spins_left: p.slot, banked: Math.round(p.banked), shields: p.shields || 0 };
   },
   results() { if (!labEnded()) throw new Error('the round is not over yet'); return [...LAB.players].sort((a, b) => b.banked - a.banked).map(p => ({ id: p.id, name: p.name, photo: p.photo, score: Math.round(p.banked) })); },
 };
@@ -2051,6 +2085,8 @@ const LABJUMPS = [
   ['Quickdraw: bot challenges you', async () => { labEnsureStarted(); await labGoPot(); const me = labP('me'); LAB.duels.push({ id: 'duel' + Math.random().toString(36).slice(2), challenger: 'bot1', target: 'me', prize: Math.max(50, Math.round((labP('bot1').banked + me.banked) / 4)), status: 'pending', created: labNow() }); labEvent('duel', 'bot1'); }],
   ['Quickdraw: you challenge a bot', async () => { labEnsureStarted(); labCloseAll(); const me = labP('me'); me.can_fire = true; me.inventory.quickdraw = 1; await netRefresh(); openPeg('quickdraw'); }],
   ['Slot machine', async () => { labEnsureStarted(); await labGoPot(); labP('me').slot = Math.max(3, Math.min(9, pot.icons.length || 5)); await netRefresh(); }],
+  ['Give me a shield', async () => { labEnsureStarted(); labP('me').shields = (labP('me').shields || 0) + 1; await labGoPot(); await netRefresh(); }],
+  ['Shield blocks a cash-in', async () => { labEnsureStarted(); const me = labP('me'); me.shields = Math.max(1, me.shields || 0); me.base = Math.max(me.base, LAB.g.cap * 0.5); me.since = labNow(); await labGoPot(); await netRefresh(); const b = labP('bot1'); b.base = 100; setTimeout(() => labCashIn('bot1'), 600); }],
   ['Final countdown', async () => { labEnsureStarted(); LAB.g.deadline = labNow() + 65000; await labGoPot(); }],
   ['Results', async () => { labEnsureStarted(); LAB.players.forEach((p, i) => { if (p.id !== 'me' && !p.banked) p.banked = 300 + Math.round(Math.random() * 1500); }); LAB.g.deadline = labNow() - 1000; labCloseAll(); ONLINE.endShown = false; await netRefresh(); }],
 ];

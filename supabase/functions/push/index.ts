@@ -8,7 +8,7 @@ import webpush from "npm:web-push@3.6.7";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const STALE_MS = 15 * 60 * 1000;
 // Most important first: a player only hears the top item, with a count of the rest.
-const RANK = ["ended", "started", "duel", "truce", "truce_broken", "exploded", "caught", "cashed", "truce_over", "joined"];
+const RANK = ["ended", "started", "duel", "truce", "truce_broken", "exploded", "shielded", "caught", "cashed", "truce_over", "joined"];
 
 function isQuiet(g: { quiet_start: number; quiet_end: number; tz: string }) {
   if (g.quiet_start === g.quiet_end) return false;
@@ -43,6 +43,8 @@ Deno.serve(async (req) => {
   const inbox = new Map<string, Record<string, Ev[]>>();
   const done: number[] = [];
   const now = Date.now();
+  // a shielded player is told their shield held, not that their pot blew away
+  const saved = new Set((evs as Ev[]).filter((e) => e.kind === "shielded").map((e) => e.actor + "|" + e.created_at));
   for (const e of evs as Ev[]) {
     const g = groups?.find((x) => x.id === e.group_id);
     if (!g) { done.push(e.id); continue; }
@@ -50,7 +52,7 @@ Deno.serve(async (req) => {
     done.push(e.id);
     if (now - new Date(e.created_at).getTime() > STALE_MS && e.kind !== "ended") continue; // too old to matter
     const members = (players ?? []).filter((p) => p.group_id === e.group_id).map((p) => p.id);
-    const to: string[] = e.kind === "exploded" ? (e.actor ? [e.actor] : [])
+    const to: string[] = ["exploded", "shielded"].includes(e.kind) ? (e.actor ? [e.actor] : [])
       : ["ended", "started"].includes(e.kind) ? members
       : e.kind === "duel" ? [] // filled in below: only the challenged player
       : ["ended", "started", "truce", "truce_broken", "truce_over"].includes(e.kind) ? members
@@ -61,6 +63,7 @@ Deno.serve(async (req) => {
       if (d?.[0]) to.push(d[0].target);
     }
     for (const pid of to) {
+      if (e.kind === "cashed" && saved.has(pid + "|" + e.created_at)) continue;
       const box = inbox.get(pid) ?? {};
       (box[e.kind] ??= []).push(e);
       inbox.set(pid, box);
@@ -81,6 +84,7 @@ Deno.serve(async (req) => {
       case "exploded": title = "Your orb went off!"; body = "You left it too long. It cost you points and bounced to someone else."; break;
       case "caught": title = n > 1 ? `${n} players lost the game` : `${nameOf(last.actor)} has lost the game`;
         body = (n > 1 ? "They cashed in with orbs waiting." : "They cashed in with an orb waiting.") + more; break;
+      case "shielded": title = "Your shield held!"; body = (n > 1 ? `It saved your pot ${n} times.` : "Someone cashed in, but your shield saved your pot.") + more; break;
       case "cashed": title = n > 1 ? `You lost the game ${n} times` : "You lost the game";
         body = (n > 1 ? "People keep cashing in. Your pot blew away." : "Someone cashed in. Your pot blew away.") + more; break;
       case "truce": title = "TRUCE!"; body = "Nobody cash in until your pot reaches the truce number, or pay for it."; break;

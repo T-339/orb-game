@@ -87,6 +87,8 @@ alter table public.players add column if not exists last_icon_at timestamptz;
 alter table public.players add column if not exists slot_spins int not null default 0;
 alter table public.players add column if not exists icon_run text;
 alter table public.players add column if not exists icon_run_n int not null default 0;
+-- shields from the slot machine: each one saves your pot once when someone else cashes in
+alter table public.players add column if not exists shields int not null default 0;
 
 create table if not exists public.duels(
   id uuid primary key default gen_random_uuid(),
@@ -211,7 +213,7 @@ begin
   returning * into g;
   if not found then return; end if;
   perform public._apply_speed(gid);
-  update public.players set pending_base = 0, pending_since = now(), banked = 0, ready = true where group_id = gid;
+  update public.players set pending_base = 0, pending_since = now(), banked = 0, ready = true, shields = 0 where group_id = gid;
   insert into public.events(group_id, kind) values (gid, 'started');
 end $$;
 
@@ -390,7 +392,7 @@ begin
     'now', now(),
     'me', json_build_object('id', p.id, 'name', p.name, 'photo', p.photo_path,
       'banked', round(p.banked), 'pending', round(public._pending(p, g), 2),
-      'inventory', p.inventory, 'can_fire', p.can_fire, 'ready', p.ready, 'slot_spins', p.slot_spins),
+      'inventory', p.inventory, 'can_fire', p.can_fire, 'ready', p.ready, 'slot_spins', p.slot_spins, 'shields', p.shields),
     'group', json_build_object('id', g.id, 'name', g.name, 'code', g.code, 'deadline', g.deadline,
       'started', g.started_at is not null, 'duration', g.duration_minutes, 'truce', g.truce_target,
       'truce_at', g.truce_at, 'truce_rate', g.truce_rate,
@@ -405,7 +407,7 @@ end $$;
 -- ---------- cash in ----------
 create or replace function public.cash_in() returns json
 language plpgsql security definer set search_path = public as $$
-declare p public.players; g public.groups; b public.balls; pend numeric; broke numeric := 0; won numeric := 0; tv numeric;
+declare p public.players; g public.groups; b public.balls; pend numeric; broke numeric := 0; won numeric := 0; tv numeric; shielded uuid[];
 begin
   select * into p from public.players where id = auth.uid() for update;
   if not found then raise exception 'not in a game'; end if;
@@ -448,11 +450,17 @@ begin
   end if;
 
   update public.players set banked = banked + pend, pending_base = 0, pending_since = now() where id = p.id;
-  -- everyone else loses their pot, except anyone mid-puzzle (their pot is in play)
+  -- a shield saves your pot once: used up only if there is something in the pot to save
+  select coalesce(array_agg(o.id), '{}') into shielded from public.players o
+   where o.group_id = g.id and o.id <> p.id and o.shields > 0 and public._pending(o, g) >= 1
+     and not exists(select 1 from public.balls where target = o.id and status = 'playing');
+  update public.players set shields = shields - 1 where id = any(shielded);
+  -- everyone else loses their pot, except anyone mid-puzzle (their pot is in play) or shielded
   update public.players o set pending_base = 0, pending_since = now()
-   where o.group_id = g.id and o.id <> p.id
+   where o.group_id = g.id and o.id <> p.id and not (o.id = any(shielded))
      and not exists(select 1 from public.balls where target = o.id and status = 'playing');
   insert into public.events(group_id, kind, actor) values (g.id, 'cashed', p.id);
+  insert into public.events(group_id, kind, actor) select g.id, 'shielded', unnest(shielded);
   return json_build_object('caught', false, 'amount', round(pend), 'banked', round(p.banked + pend), 'broke_truce', broke, 'won_truce', won);
 end $$;
 
@@ -652,7 +660,7 @@ begin
          snapshot_done = false, ended_notified = false where id = gid;
   perform public._apply_speed(gid);
   update public.players set banked = 0, final_banked = null, pending_base = 0, pending_since = now(),
-         can_fire = false, inventory = '{}'::jsonb, immune_until = null, streak = 0, ready = false, slot_spins = 0, icon_run = null, icon_run_n = 0
+         can_fire = false, inventory = '{}'::jsonb, immune_until = null, streak = 0, ready = false, slot_spins = 0, icon_run = null, icon_run_n = 0, shields = 0
    where group_id = gid;
   insert into public.events(group_id, kind) values (gid, 'ready');
 end $$;
@@ -721,6 +729,12 @@ begin
   if g.deadline is not null and now() >= g.deadline then
     update public.players set slot_spins = 0 where id = p.id; raise exception 'the round is over';
   end if;
+  -- 1 in 10 spins lands three shields: no points, but you gain a shield
+  if random() < 0.1 then
+    update public.players set shields = shields + 1, slot_spins = slot_spins - 1 where id = p.id;
+    return json_build_object('reels', json_build_array('shield', 'shield', 'shield'), 'payout', 0, 'shield', true,
+                             'shields', p.shields + 1, 'spins_left', p.slot_spins - 1, 'banked', round(p.banked));
+  end if;
   r1 := public._reel(); r2 := public._reel(); r3 := public._reel();
   if r1 = r2 and r2 = r3 then
     pay := case r1 when 'diamond' then 1000 when 'seven' then 500 when 'bar' then 250 when 'bell' then 150
@@ -730,7 +744,7 @@ begin
   elsif 'cherry' in (r1, r2, r3) then pay := 10;
   end if;
   update public.players set banked = banked + pay, slot_spins = slot_spins - 1 where id = p.id;
-  return json_build_object('reels', json_build_array(r1, r2, r3), 'payout', pay, 'spins_left', p.slot_spins - 1, 'banked', round(p.banked + pay));
+  return json_build_object('reels', json_build_array(r1, r2, r3), 'payout', pay, 'spins_left', p.slot_spins - 1, 'banked', round(p.banked + pay), 'shields', p.shields);
 end $$;
 
 -- ---------- move running games onto the new defaults ----------
