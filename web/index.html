@@ -1111,10 +1111,25 @@ function potDraw(){
     ctx.globalAlpha=Math.max(0,a);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#eaf6f4';
     ctx.font='800 26px Rubik,sans-serif';ctx.fillText(n.t,W/2,y);ctx.font='500 15px Rubik,sans-serif';ctx.fillStyle='#cfe8ea';ctx.fillText(n.b,W/2,y+24);ctx.globalAlpha=1});
   // the coin-pusher shelf: back wall with a sliding pusher, the deck, and the front lip
-  const push=Math.sin(now*1.4)*6;
-  const bw=ctx.createLinearGradient(0,G.ground-40,0,G.shelf);bw.addColorStop(0,'#2a0a1e');bw.addColorStop(1,'#561238');
-  ctx.fillStyle=bw;ctx.fillRect(0,G.ground-34+push,W,30);
-  ctx.fillStyle='#d8a940';ctx.fillRect(0,G.ground-36+push,W,3);
+  // seen head-on and slightly from above: coming forward, the pusher drops lower on screen, grows a little,
+  // catches more light and shows more of its top deck (with a few coins riding on it); going back it sinks into shadow
+  {const p=0.5-0.5*Math.cos(now*1.7),back=G.ground-58,yF=G.ground-40+p*12,hF=26+p*6,yB=yF+hF;
+   const wall=ctx.createLinearGradient(0,back,0,yF);wall.addColorStop(0,'#12030c');wall.addColorStop(1,'#2a0818');ctx.fillStyle=wall;ctx.fillRect(0,back,W,yF-back);
+   // top deck of the pusher: lighter toward the front edge
+   const yT=back+6,top=ctx.createLinearGradient(0,yT,0,yF);top.addColorStop(0,'#2a0a1e');top.addColorStop(1,'#6a1a40');ctx.fillStyle=top;ctx.fillRect(0,yT,W,yF-yT);
+   for(let i=0;i<9;i++){const fx=(i*0.618+0.07)%1,x=W*(0.06+0.88*((i+0.5)/9))+(fx-.5)*14,y=yT+(yF-yT)*(0.35+0.5*fx);
+     drawCoinS(x,y,G.cw*(0.42+0.1*p),0.32,fx,null)}
+   // shadow the pusher throws on the deck in front: long and soft when back, short and dark when forward
+   ctx.fillStyle='#3e0c26';ctx.fillRect(0,yB-1,W,G.ground+G.ch-yB+1);
+   const sh=ctx.createLinearGradient(0,yB,0,yB+8+(1-p)*12);sh.addColorStop(0,'rgba(0,0,0,'+(0.55-0.2*(1-p))+')');sh.addColorStop(1,'rgba(0,0,0,0)');
+   ctx.fillStyle=sh;ctx.fillRect(0,yB,W,8+(1-p)*12);
+   // front face with ribs
+   const bw=ctx.createLinearGradient(0,yF,0,yB);bw.addColorStop(0,'#7a1a48');bw.addColorStop(0.5,'#561238');bw.addColorStop(1,'#2a0a1e');
+   ctx.fillStyle=bw;ctx.fillRect(0,yF,W,hF);
+   ctx.fillStyle='#00000040';for(let k=1;k<4;k++)ctx.fillRect(0,yF+hF*k/4,W,1);
+   ctx.fillStyle='#0a0206';ctx.fillRect(0,yB-1.5,W,2);ctx.fillStyle='#c8902e66';ctx.fillRect(0,yB-3,W,1);
+   const rim=ctx.createLinearGradient(0,yF-2,0,yF+3);rim.addColorStop(0,'#fff1c0');rim.addColorStop(1,'#c8902e');ctx.fillStyle=rim;ctx.fillRect(0,yF-2,W,3+p);
+   ctx.fillStyle='#00000059';ctx.globalAlpha=1-p;ctx.fillRect(0,yT,W,yB-yT);ctx.globalAlpha=1}
   const deck=ctx.createLinearGradient(0,G.shelf,0,G.lip);deck.addColorStop(0,'#3e0c26');deck.addColorStop(1,'#1a0610');
   ctx.fillStyle=deck;ctx.fillRect(0,G.ground+G.ch-2,W,G.lip-G.ground);
   // pile (back to front), icons resting on it, falling stream
