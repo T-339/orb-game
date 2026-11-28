@@ -789,6 +789,7 @@ function ping(f){if(!ac)return;const t=ac.currentTime;if(t-peg.lastPing<0.035)re
   try{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f||900+Math.random()*700;
     g.gain.setValueAtTime(0.08,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.12);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+0.13)}catch(e){}}
 // ball against a capsule segment (optionally moving, for the flipper); returns true on contact
+const pegVal=f=>Math.max(1,Math.round((Number(S.potCap)||1000)*f));
 function hitSeg(b,ax,ay,bx,by,r,e,vx,vy){
   const dx=bx-ax,dy=by-ay,l2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((b.x-ax)*dx+(b.y-ay)*dy)/l2)),cx=ax+t*dx,cy=ay+t*dy,ex=b.x-cx,ey=b.y-cy,d=Math.hypot(ex,ey);
   if(d>=RB+r||d<1e-6)return false;const nx=ex/d,ny=ey/d;b.x=cx+nx*(RB+r);b.y=cy+ny*(RB+r);
@@ -826,8 +827,9 @@ function pegStep(dt){
         if(d<RB+RP&&d>0){const nx=dx/d,ny=dy/d;b.x=p.x+nx*(RB+RP);b.y=p.y+ny*(RB+RP);const vn=b.vx*nx+b.vy*ny;
           if(vn<0){b.vx-=1.7*vn*nx;b.vy-=1.7*vn*ny;b.vx+=-ny*(Math.random()-.5)*30;b.vy+=nx*(Math.random()-.5)*30}
           p.hit=now;
-          if(p.t==='grey'){peg.pts-=10;peg.grey=(peg.grey||0)+10;peg.floats.push({x:p.x,y:p.y-12,t:'-10',c:'#c8ced6',age:0});ping(220)}
-          else if(p.t==='gold'){peg.pts+=50;peg.gold=(peg.gold||0)+50;peg.floats.push({x:p.x,y:p.y-12,t:'+50',c:'#ffd166',age:0});ping(1568);navigator.vibrate&&navigator.vibrate(25)}
+          // peg values scale with the pot: gold is 5% of the reference pot, grey costs 1%
+          if(p.t==='grey'){const v=pegVal(0.01);peg.pts-=v;peg.grey=(peg.grey||0)+v;peg.floats.push({x:p.x,y:p.y-12,t:'-'+fmtN(v),c:'#c8ced6',age:0});ping(220)}
+          else if(p.t==='gold'){const v=pegVal(0.05);peg.pts+=v;peg.gold=(peg.gold||0)+v;peg.floats.push({x:p.x,y:p.y-12,t:'+'+fmtN(v),c:'#ffd166',age:0});ping(1568);navigator.vibrate&&navigator.vibrate(25)}
           else if(p.t==='split'){peg.floats.push({x:p.x,y:p.y-12,t:'SPLIT!',c:'#c9a7ff',age:0});ping(523);
             if(peg.balls.length+born.length<3)born.push({x:b.x,y:b.y,vx:-b.vx-40*Math.sign(b.vx||1),vy:b.vy,done:false,still:0,inPlay:true,trail:[]})}
           else ping(700+Math.random()*900)}}
@@ -856,7 +858,7 @@ function finish(){
   navigator.vibrate&&navigator.vibrate(bf?[200,80,200]:[40,40,140]);popSound();
   bonus+=peg.pts;pot.bank=Math.max(0,pot.bank+peg.pts);savePot();
   const m=peg.mod?[peg.mod]:[];
-  $('pegui').innerHTML=`<p><b>${names.join(' and ')}</b> ${who.length>1?'are':'is'} nominated${peg.mod?' with '+MODS[peg.mod].n:''}.${peg.gold?' Gold pegs +'+peg.gold+'.':''}${peg.grey?' Grey pegs -'+peg.grey+'.':''}</p>
+  $('pegui').innerHTML=`<p><b>${names.join(' and ')}</b> ${who.length>1?'are':'is'} nominated${peg.mod?' with '+MODS[peg.mod].n:''}.${peg.gold?' Gold pegs +'+fmtN(peg.gold)+'.':''}${peg.grey?' Grey pegs -'+fmtN(peg.grey)+'.':''}</p>
     <div class="btns">${who.map((w,i)=>`<button data-play="${i}">${w===0?'Play your own puzzle':'Play '+NAMES[w]+"'s puzzle"}</button>`).join('')}<button id="pgAgain">Drop again</button><button id="pgPot">Back to your pot</button></div>`;
   $('pegui').querySelectorAll('[data-play]').forEach(btn=>btn.onclick=()=>{newPuzzle(m);if(m.length)flash(MODS[m[0]].n)});
   $('pgAgain').onclick=()=>openPeg(peg.mod);
@@ -2390,7 +2392,7 @@ function labFire(pid, targets, mod, bonus) {
   if (!p.can_fire) throw new Error('your barrel is empty');
   if (labEnded()) throw new Error('the round is over');
   if (mod) { if (!(p.inventory[mod] > 0)) throw new Error('you have no ' + mod + ' banked'); p.inventory[mod]--; }
-  p.banked = Math.max(0, p.banked + Math.max(-300, Math.min(350, bonus || 0))); p.can_fire = false;
+  p.banked = Math.max(0, p.banked + Math.max(-0.3 * LAB.g.cap, Math.min(0.35 * LAB.g.cap, bonus || 0))); p.can_fire = false;
   const out = [];
   for (const tid of [...new Set(targets)].slice(0, 2)) {
     let t = labP(tid), red = false; if (!t) continue;
