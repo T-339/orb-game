@@ -23,9 +23,11 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:b
 #barrel{margin-top:14px;text-align:left}
 .card button.skiplink{background:none;border:0;color:var(--dim);font-size:14px;font-weight:500;min-height:36px;text-decoration:underline;margin-top:14px}#barrel p{margin:6px 0;color:var(--ink)}
 .hud{position:fixed;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:max(10px,env(safe-area-inset-top)) 12px 10px;pointer-events:none}
-.chip{background:#0008;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-weight:600;font-size:15px;white-space:nowrap}
+.chip{background:#1e0a1ed9;border:1px solid #36e0ff77;box-shadow:0 0 10px #36e0ff22,inset 0 0 8px #36e0ff18;color:#f3e6ff;border-radius:999px;padding:6px 12px;font-weight:600;font-size:15px;white-space:nowrap}
 .chip b{color:var(--coral)}
-.chip.gold b{color:#ffd166}
+.chip.gold b{color:#ffd166}.chip.gold{border-color:#ffd16699;box-shadow:0 0 10px #ffd16633}
+.hud button{background:#1e0a1ed9;border-color:#36e0ff88;border-radius:999px;box-shadow:0 0 10px #36e0ff33}
+.help{color:#e9bfd9!important;text-shadow:0 1px 3px #000}
 .sp{flex:1}
 button{font:600 16px Rubik,system-ui,sans-serif;color:var(--ink);background:var(--wall);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
@@ -43,12 +45,18 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .tog input{width:22px;height:22px;accent-color:var(--coral)}
 .win{position:fixed;inset:0;display:none;place-items:center;background:#0009;padding:20px}
 .win.show{display:grid}
+#win .card{background:radial-gradient(120% 90% at 50% 0%,#5a1438,#2a0716 70%);border:3px solid #e8b04a;box-shadow:0 0 0 4px #4a2406,0 0 40px #ff4fa344;color:#f3e6ff}
+#win .card h1{font:400 30px/1.1 Bungee,Rubik,sans-serif;color:#ffd166;text-shadow:0 2px 0 #8a4a0c,0 0 18px #ffb43a66;text-transform:uppercase;letter-spacing:1px}
+#win .card .big{font:400 36px/1.1 Bungee,Rubik,sans-serif;color:#fff3d6;text-shadow:0 0 14px #ff4fa388}
+#win .card p{color:#e9bfd9}
+#win button{background:#1e0a1ed9;border-color:#36e0ff88;color:#dff8ff}
+#win button#toPot{background:radial-gradient(120% 140% at 50% 0%,#fff6c8,#ffd166 40%,#e0901a);color:#3a1204;border:2px solid #fff1b8}
 .card{background:var(--wall);border:1px solid var(--line);border-radius:20px;padding:24px;text-align:center;max-width:340px;width:100%}
 .card h1{font-size:34px;line-height:1.05;margin:0 0 8px;font-weight:800;color:var(--mint)}
 .card p{margin:4px 0;color:var(--dim)}
 .card .big{font-size:44px;font-weight:800;color:var(--ink);margin:10px 0}
 .help{position:fixed;left:12px;right:12px;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;color:var(--dim);font-size:14px;pointer-events:none;transition:opacity .5s}
-#msg{position:fixed;top:40%;left:0;right:0;text-align:center;font-size:32px;font-weight:800;color:var(--coral);pointer-events:none;opacity:0;transition:opacity .3s}
+#msg{position:fixed;top:40%;left:0;right:0;text-align:center;font:400 34px Bungee,Rubik,sans-serif;text-shadow:0 0 12px #ff4a3a,0 3px 0 #3a0a06;color:#ffb3a8;pointer-events:none;opacity:0;transition:opacity .3s}
 .pegui{position:fixed;top:0;left:0;right:0;padding:max(12px,env(safe-area-inset-top)) 16px 14px;text-align:center;display:none;background:linear-gradient(#0b2229 75%,#0b222900)}
 .pegui.show{display:block}.pegui p{margin:2px 0 8px;font-size:17px}.pegui .btns{justify-content:center;margin-top:6px}
 .chip.bf{border-color:var(--coral);color:var(--coral)}
@@ -501,24 +509,19 @@ function step(dt){
 
 /* ---------- draw ---------- */
 function draw(){
-  ctx.fillStyle='#0b2229';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#1a0716';ctx.fillRect(0,0,W,H);
   ctx.save();if(shake>0){const m=shake*28;ctx.translate((Math.random()-.5)*m,(Math.random()-.5)*m)}
-  // room: back wall + corridor lines
-  const bs=scaleAt(S.depth),bx0=W/2-W/2*bs,by0=H/2-H/2*bs,bw=W*bs,bh=H*bs;
-  ctx.fillStyle='#0e2b33';ctx.fillRect(bx0,by0,bw,bh);
-  ctx.strokeStyle='#1f5260';ctx.lineWidth=1;
-  for(let i=1;i<6;i++){const z=S.depth*i/6,s=scaleAt(z);ctx.globalAlpha=.25+.5*(1-i/6);ctx.strokeRect(W/2-W/2*s,H/2-H/2*s,W*s,H*s)}
-  ctx.globalAlpha=1;ctx.strokeStyle='#2b6a78';ctx.strokeRect(bx0,by0,bw,bh);
-  ctx.beginPath();for(const[cx,cy]of[[0,0],[W,0],[0,H],[W,H]]){ctx.moveTo(cx,cy);ctx.lineTo(W/2+(cx-W/2)*bs,H/2+(cy-H/2)*bs)}ctx.stroke();
+  // room: the Vegas infinity-mirror tunnel (see roomDraw)
+  roomDraw();
   drawTile(performance.now()/1000);
   if(splats.length)drawSplats();
   // depth marker on floor
   const p=proj(),inv=mods.has('invis');
   if(!inv){
-    const fy=H/2+(H/2)*p.s;ctx.fillStyle='#0006';ctx.beginPath();ctx.ellipse(p.x,fy-2,p.r*0.9,p.r*0.18,0,0,7);ctx.fill();
+    const fy=H/2+(H/2)*p.s;ctx.fillStyle='#0a0206a0';ctx.beginPath();ctx.ellipse(p.x,fy-2,p.r*0.9,p.r*0.18,0,0,7);ctx.fill();
     const g=ctx.createRadialGradient(p.x-p.r*.35,p.y-p.r*.4,p.r*.1,p.x,p.y,p.r);
     g.addColorStop(0,'#ffd9a8');g.addColorStop(.45,'#d9813f');g.addColorStop(1,'#5a2a12');
-    ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill();
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill();orbRim(p);
   }
   const rot=V.map(v=>mulMV(M,v));
   if(showMesh&&!inv){ctx.strokeStyle='#ffffff40';ctx.lineWidth=1;ctx.beginPath();
@@ -1188,7 +1191,7 @@ function potDraw(){
    Everything static (backglass art, chrome, tufted vinyl, neon glow) is drawn once per screen size into
    offscreen layers, because live shadowBlur flickers on Android. Per frame we only blit layers and bulbs. */
 const VEG={key:'',bg:null,frame:null,neon:null,bulbs:[],on:null,red:null,pink:null,off:null,bok:null,fx:null,orn:{},art:null};
-{const a=new Image();a.onload=()=>{VEG.art=a;VEG.key=''};a.src='sprites/art_backglass.jpg';
+{const a=new Image();a.onload=()=>{VEG.art=a;VEG.key='';ROOM.key=''};a.src='sprites/art_backglass.jpg';
  for(const n of ['star','boomerang','cherries','dice','horseshoe','arrow','sparkle','crown']){const im=new Image();im.onload=()=>{VEG.orn[n]=im;VEG.key=''};im.src='sprites/neon_'+n+'.png'}}
 function vegCanvas(w,h){const c=document.createElement('canvas');c.width=Math.ceil(w*DPR);c.height=Math.ceil(h*DPR);const x=c.getContext('2d');x.setTransform(DPR,0,0,DPR,0,0);return[c,x]}
 function rrect(x,X,Y,w,h,r){x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+w,Y,X+w,Y+h,r);x.arcTo(X+w,Y+h,X,Y+h,r);x.arcTo(X,Y+h,X,Y,r);x.arcTo(X,Y,X+w,Y,r);x.closePath()}
@@ -1197,9 +1200,7 @@ function vegBulb(core,glow){const s=28,[c,x]=vegCanvas(s,s),g=x.createRadialGrad
 function vegGeo(){const G=potGeo(),P=W<380?14:18;return{G,P,mq:{x:6,y:6,w:W-12,h:Math.max(120,G.top-34)},pf:{y:G.top-22,b:G.lip+46}}}
 function vegBuild(){
   const V=vegGeo(),{G,P,mq,pf}=V;
-  if(!VEG.on){VEG.on=vegBulb('#fff3c4','#ffbe3c');VEG.red=vegBulb('#ffd0c8','#ff4a3a');VEG.pink=vegBulb('#ffe0f2','#ff4fa3');
-    const[c,x]=vegCanvas(10,10);x.fillStyle='#5a3a16';x.beginPath();x.arc(5,5,3.4,0,7);x.fill();x.fillStyle='#8a6a3a';x.beginPath();x.arc(4.2,4.2,1.4,0,7);x.fill();VEG.off=c;
-    const[b,y]=vegCanvas(64,64),g=y.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'#ffffff55');g.addColorStop(0.4,'#ffffff22');g.addColorStop(1,'#ffffff00');y.fillStyle=g;y.fillRect(0,0,64,64);VEG.bok=b}
+  vegSprites();
   /* --- background: backglass painting, dimmed in the middle so the numbers read --- */
   {const[c,x]=vegCanvas(W,H);
    const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1a0826');g.addColorStop(.55,'#2a0c2e');g.addColorStop(1,'#12060f');x.fillStyle=g;x.fillRect(0,0,W,H);
@@ -1290,6 +1291,78 @@ function vegDrawFrame(){
       if(b.ring===0&&b.i%7===3)img=VEG.pink}
     if(v>0.05){ctx.globalAlpha=Math.min(1,v);ctx.drawImage(img,b.x-12,b.y-12,24,24)}
   }
+  ctx.restore();
+}
+/* ---------- art director's cut: the ball room as an 80s Vegas infinity-mirror tunnel ----------
+   Walls, floor, ceiling, back-wall art and the neon frames are pre-rendered per screen size and depth;
+   per frame we only blit them, run a soft light pulse down the tunnel and chase the bulbs. */
+const ROOM={key:'',bg:null,neon:null,bulbs:[]};
+function vegSprites(){
+  if(VEG.on)return;
+  VEG.on=vegBulb('#fff3c4','#ffbe3c');VEG.red=vegBulb('#ffd0c8','#ff4a3a');VEG.pink=vegBulb('#ffe0f2','#ff4fa3');
+  {const[c,x]=vegCanvas(10,10);x.fillStyle='#5a3a16';x.beginPath();x.arc(5,5,3.4,0,7);x.fill();x.fillStyle='#8a6a3a';x.beginPath();x.arc(4.2,4.2,1.4,0,7);x.fill();VEG.off=c}
+  {const[b,y]=vegCanvas(64,64),g=y.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'#ffffff55');g.addColorStop(0.4,'#ffffff22');g.addColorStop(1,'#ffffff00');y.fillStyle=g;y.fillRect(0,0,64,64);VEG.bok=b}
+}
+function roomBuild(){
+  vegSprites();
+  const D=S.depth,bs=scaleAt(D),bx0=W/2-W/2*bs,by0=H/2-H/2*bs,bw=W*bs,bh=H*bs,bx1=bx0+bw,by1=by0+bh;
+  const quad=(x,pts)=>{x.beginPath();pts.forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));x.closePath()};
+  {const[c,x]=vegCanvas(W,H);
+   x.fillStyle='#1a0716';x.fillRect(0,0,W,H);
+   // ceiling: dark mirror with rows of tiny warm lights
+   quad(x,[[0,0],[W,0],[bx1,by0],[bx0,by0]]);{const g=x.createLinearGradient(0,0,0,by0);g.addColorStop(0,'#2e0c28');g.addColorStop(1,'#0e030b');x.fillStyle=g;x.fill()}
+   for(let k=0;k<=12;k++){const z=D*k/12,s=scaleAt(z);for(let i=0;i<=8;i++){const[px,py]=P(W*i/8,0,z),r=Math.max(0.6,2.2*s);
+     const hg=x.createRadialGradient(px,py,0,px,py,r*4);hg.addColorStop(0,'#ffd9a0cc');hg.addColorStop(1,'#ffd9a000');x.fillStyle=hg;x.fillRect(px-r*4,py-r*4,r*8,r*8);
+     x.fillStyle='#fff3d6';x.beginPath();x.arc(px,py,r,0,7);x.fill()}}
+   // side walls: burgundy velvet with soft vertical pleats
+   for(const side of [0,1]){const X=side?W:0,bx=side?bx1:bx0;
+     quad(x,[[X,0],[bx,by0],[bx,by1],[X,H]]);const g=x.createLinearGradient(X,0,bx,0);g.addColorStop(0,'#4a0e2e');g.addColorStop(1,'#14040e');x.fillStyle=g;x.fill();
+     for(let k=0;k<24;k++){const z0=D*k/24,z1=D*(k+0.5)/24,[a0,t0]=P(X,0,z0),[a1,t1]=P(X,0,z1),[,b0]=P(X,H,z0),[,b1]=P(X,H,z1);
+       x.fillStyle='rgba(0,0,0,'+(0.22*(1-k/30))+')';quad(x,[[a0,t0],[a1,t1],[a1,b1],[a0,b0]]);x.fill()}}
+   // floor: casino carpet, gold rules in perspective with little diamond motifs
+   quad(x,[[0,H],[W,H],[bx1,by1],[bx0,by1]]);{const g=x.createLinearGradient(0,H,0,by1);g.addColorStop(0,'#46102a');g.addColorStop(1,'#12040c');x.fillStyle=g;x.fill()}
+   x.lineWidth=1;
+   for(let i=0;i<=8;i++){const[a,b]=P(W*i/8,H,0),[c2,d]=P(W*i/8,H,D);const g=x.createLinearGradient(a,b,c2,d);g.addColorStop(0,'#e8b04a88');g.addColorStop(1,'#e8b04a10');x.strokeStyle=g;x.beginPath();x.moveTo(a,b);x.lineTo(c2,d);x.stroke()}
+   for(let k=0;k<=12;k++){const z=D*k/12,[a,b]=P(0,H,z),[c2]=P(W,H,z);x.strokeStyle='rgba(232,176,74,'+(0.5*(1-k/13))+')';x.beginPath();x.moveTo(a,b);x.lineTo(c2,b);x.stroke()}
+   for(let k=0;k<12;k++)for(let i=0;i<8;i++){const z=D*(k+0.5)/12,X=W*(i+0.5)/8,s=scaleAt(z),hw=W/8*0.22,hz=D/12*0.22,
+     pts=[P(X,H,z-hz),P(X+hw,H,z),P(X,H,z+hz),P(X-hw,H,z)];x.fillStyle=(i+k)%2?'rgba(255,79,163,'+(0.35*s)+')':'rgba(232,176,74,'+(0.35*s)+')';quad(x,pts);x.fill()}
+   // back wall: the backglass painting, dimmed, in a gold frame
+   x.save();x.beginPath();x.rect(bx0,by0,bw,bh);x.clip();x.fillStyle='#14040e';x.fillRect(bx0,by0,bw,bh);
+   if(VEG.art){const a=VEG.art,sc=Math.max(bw/a.width,bh/a.height);x.globalAlpha=0.6;x.drawImage(a,bx0+(bw-a.width*sc)/2,by0+(bh-a.height*sc)/2,a.width*sc,a.height*sc);x.globalAlpha=1}
+   const v=x.createRadialGradient(W/2,H/2,4,W/2,H/2,Math.max(bw,bh)*0.7);v.addColorStop(0,'#0a020888');v.addColorStop(1,'#0a020800');x.fillStyle=v;x.fillRect(bx0,by0,bw,bh);x.restore();
+   x.strokeStyle='#e8b04a';x.lineWidth=2;x.strokeRect(bx0,by0,bw,bh);
+   // gold rails along the four corners of the tunnel
+   for(const[cx,cy]of[[0,0],[W,0],[0,H],[W,H]]){const g=x.createLinearGradient(cx,cy,W/2+(cx-W/2)*bs,H/2+(cy-H/2)*bs);g.addColorStop(0,'#ffe9a8');g.addColorStop(1,'#7a521455');
+     x.strokeStyle=g;x.lineWidth=2.5;x.beginPath();x.moveTo(cx,cy);x.lineTo(W/2+(cx-W/2)*bs,H/2+(cy-H/2)*bs);x.stroke()}
+   ROOM.bg=c}
+  // neon frames receding down the tunnel, glow baked in, alternating pink and cyan, dimmer with distance
+  {const[c,x]=vegCanvas(W,H);x.lineJoin='round';
+   for(let i=1;i<6;i++){const s=scaleAt(D*i/6),col=i%2?'#ff4fa3':'#36e0ff',X=W/2-W/2*s,Y=H/2-H/2*s,w=W*s,h=H*s,fade=1-i*0.13;
+     for(const[b,a,lw,cc]of[[18*s,0.5,6*s,col],[7*s,0.8,3*s,col],[0,1,1.3*s,'#fff2fa']]){x.shadowBlur=b;x.shadowColor=col;x.strokeStyle=cc;x.globalAlpha=a*fade;x.lineWidth=Math.max(0.6,lw);x.strokeRect(X,Y,w,h)}}
+   x.shadowBlur=0;x.globalAlpha=1;ROOM.neon=c}
+  // bulbs around the back wall frame
+  ROOM.bulbs=[];{const per=2*(bw+bh),n=Math.max(16,Math.floor(per/13));
+    for(let i=0;i<n;i++){let d=i*per/n,bx,by;if(d<bw){bx=bx0+d;by=by0}else if((d-=bw)<bh){bx=bx1;by=by0+d}else if((d-=bh)<bw){bx=bx1-d;by=by1}else{d-=bw;bx=bx0;by=by1-d}ROOM.bulbs.push({x:bx,y:by,i})}}
+}
+function roomDraw(){
+  const key=W+'|'+H+'|'+DPR+'|'+S.depth+'|'+(VEG.art?1:0);if(ROOM.key!==key){ROOM.key=key;roomBuild()}
+  const now=performance.now()/1000,D=S.depth;
+  ctx.drawImage(ROOM.bg,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  ctx.globalAlpha=0.75+0.25*Math.sin(now*0.7);ctx.drawImage(ROOM.neon,0,0,W,H);
+  // a soft ring of light drifting down the tunnel, like an infinity mirror
+  for(const off of [0,0.5]){const ph=(now*0.18+off)%1,s=scaleAt(ph*D);ctx.globalAlpha=Math.sin(Math.PI*ph)*0.45;ctx.strokeStyle=off?'#36e0ff':'#ff8fd1';ctx.lineWidth=Math.max(0.8,2.5*s);
+    ctx.strokeRect(W/2-W/2*s,H/2-H/2*s,W*s,H*s)}
+  // chasing bulbs round the back wall
+  for(const b of ROOM.bulbs){const d=((b.i-now*4)%4+4)%4,v=Math.max(0.15,1-d*0.8);ctx.globalAlpha=v;ctx.drawImage(b.i%5===2?VEG.pink:VEG.on,b.x-7,b.y-7,14,14)}
+  ctx.restore();
+}
+// warm neon rim light and a cyan glint so the orb sits in the room
+function orbRim(p){
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const g=ctx.createRadialGradient(p.x-p.r*0.15,p.y-p.r*0.15,p.r*0.72,p.x,p.y,p.r*1.02);g.addColorStop(0,'#ff4fa300');g.addColorStop(0.85,'#ff4fa355');g.addColorStop(1,'#ff4fa300');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill();
+  ctx.fillStyle='#36e0ff33';ctx.beginPath();ctx.ellipse(p.x+p.r*0.55,p.y+p.r*0.38,p.r*0.16,p.r*0.07,0.9,0,7);ctx.fill();
   ctx.restore();
 }
 /* ---------- ambient lounge: generated live, never loops ----------
