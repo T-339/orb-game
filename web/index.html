@@ -33,7 +33,7 @@ button{font:600 16px Rubik,system-ui,sans-serif;color:var(--ink);background:var(
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .hud button{pointer-events:auto}
 .drawer{position:fixed;left:0;right:0;bottom:0;max-height:70vh;overflow-y:auto;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:14px 16px max(16px,env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .25s ease}
-.drawer.open{transform:none}
+.drawer.open{transform:none}.drawer{z-index:20}
 .drawer h2{font-size:20px;margin:0 0 4px}
 .drawer p{margin:0 0 12px;color:var(--dim);font-size:14px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:4px 10px;align-items:center;margin:10px 0}
@@ -971,7 +971,7 @@ function pegStep(dt){
       for(const p of peg.pins){if(p.hit)continue;const dx=b.x-p.x,dy=b.y-p.y,d=Math.hypot(dx,dy);
         if(d<RB+RP&&d>0){const nx=dx/d,ny=dy/d;b.x=p.x+nx*(RB+RP);b.y=p.y+ny*(RB+RP);const vn=b.vx*nx+b.vy*ny;
           if(vn<0){b.vx-=1.7*vn*nx;b.vy-=1.7*vn*ny;b.vx+=-ny*(Math.random()-.5)*30;b.vy+=nx*(Math.random()-.5)*30}
-          p.hit=now;
+          if(p.paid){console.error('peg hit twice');continue}p.hit=now;p.paid=1;   // a peg only ever scores once
           // peg values scale with the pot: gold is 5% of the reference pot, grey costs 1%
           if(p.t==='grey'){const v=pegVal(0.01);peg.pts-=v;peg.grey=(peg.grey||0)+v;peg.floats.push({x:p.x,y:p.y-12,t:'-'+fmtN(v),c:'#c8ced6',age:0});ping(220)}
           else if(p.t==='gold'){const v=pegVal(0.05);peg.pts+=v;peg.gold=(peg.gold||0)+v;peg.floats.push({x:p.x,y:p.y-12,t:'+'+fmtN(v),c:'#ffd166',age:0});ping(1568);navigator.vibrate&&navigator.vibrate(25)}
