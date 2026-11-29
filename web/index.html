@@ -76,7 +76,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .potbot .btns{justify-content:center}.potbot .btns button{font-size:14px;min-height:44px;background:#1e0a1ed9;border:1px solid #36e0ff88;border-radius:999px;color:#dff8ff;box-shadow:0 0 10px #36e0ff33,inset 0 0 8px #36e0ff22}
 .potgroup{color:#e9bfd9!important}.potbank{color:#ffe9b0}
 .toast{position:fixed;left:14px;right:14px;bottom:max(18px,env(safe-area-inset-bottom));background:radial-gradient(120% 140% at 50% 0%,#4a1030f2,#1e0614f2 70%);color:#f3e6ff;border:2px solid #e8b04a;border-radius:18px;padding:12px 16px 13px;box-shadow:0 0 0 3px #4a2406,0 0 22px #ff4fa355,0 10px 30px #000a;transform:translateY(170%);transition:transform .35s cubic-bezier(.2,1.3,.4,1);z-index:5;font-size:15px;text-align:center}
-.toast.show{transform:none}.toast b{display:block;font:400 15px/1.25 Bungee,Rubik,sans-serif;letter-spacing:.5px;color:#ffd166;text-shadow:0 0 10px #ffb43a88;margin-bottom:2px}
+.toast.show{transform:none}.toast b{display:block;font:400 15px/1.25 Bungee,Rubik,sans-serif;letter-spacing:.5px;color:#f6e6ff;text-shadow:0 0 6px #b44dff,0 0 14px #b44dffaa;margin-bottom:2px}
+.toast{background:#1c0630f2!important;border-color:#cf8bff!important;box-shadow:0 0 0 3px #3a0f5e,0 0 22px #b44dff88,0 10px 30px #000a!important;color:#ddb8ff!important;font-weight:600}
 .online .proto{display:none!important}
 body.lab .proto{display:revert!important}body.lab #windbtn{display:none!important}
 #labbar{position:fixed;right:0;top:42%;z-index:9}
@@ -591,7 +592,25 @@ function drawTile(now){
   const cx=c.reduce((s,p)=>s+p[0],0)/4,cy=c.reduce((s,p)=>s+p[1],0)/4;
   star(cx,cy,Math.max(6,Math.hypot(c[0][0]-c[2][0],c[0][1]-c[2][1])*0.16),active?'#fff6d6':'rgba(255,209,102,.4)');
 }
+// notices on the cash-in screen: neon-purple plaques stacked in the clear space under the big numbers,
+// drawn on top of the coins so they stay readable (no shadowBlur: stacked strokes make the glow)
+function newsDraw(){
+  if(mode!=='pot'||!pot.news.length)return;
+  const w=Math.min(W-84,350),x0=W/2-w/2-16,top=Math.max(300,H*0.4);
+  pot.news.forEach((n,i)=>{
+    const a=Math.max(0,Math.min(1,n.age*4,(5-n.age)/0.6)),y=top+i*70+(1-Math.min(1,n.age*4))*14,h=60;
+    ctx.save();ctx.globalAlpha=a;ctx.textAlign='center';ctx.textBaseline='middle';
+    const rr=()=>{ctx.beginPath();ctx.roundRect(x0,y,w,h,16)};
+    rr();ctx.fillStyle='rgba(28,6,48,.9)';ctx.fill();
+    for(const [lw,c] of [[9,'rgba(180,77,255,.14)'],[5,'rgba(180,77,255,.3)'],[2,'#cf8bff']]){ctx.lineWidth=lw;ctx.strokeStyle=c;rr();ctx.stroke()}
+    const cx=x0+w/2,fit=(f,px,t,max)=>{let z=px;do{ctx.font=f.replace('#',z)}while(ctx.measureText(t).width>max&&--z>9)};
+    fit('400 #px Bungee,Rubik,sans-serif',18,n.t,w-24);
+    ctx.lineJoin='round';ctx.lineWidth=5;ctx.strokeStyle='rgba(190,90,255,.45)';ctx.strokeText(n.t,cx,y+21);ctx.fillStyle='#f6e6ff';ctx.fillText(n.t,cx,y+21);
+    if(n.b){fit('600 #px Rubik,sans-serif',14,n.b,w-24);ctx.fillStyle='#ddb8ff';ctx.fillText(n.b,cx,y+43)}
+    ctx.restore()});
+}
 function drawFx(){
+  newsDraw();
   for(const p of parts){ctx.save();ctx.globalAlpha=Math.min(1,(p.life-p.age)*2);ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.fillStyle=p.c;ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);ctx.restore()}
   for(const p of pops){
     const a=p.age,k=Math.min(1,a/0.25),sc=0.3+k*(1+0.35*Math.sin(k*Math.PI)),al=a>1.4?1-(a-1.4)/0.5:1;
@@ -1456,9 +1475,6 @@ function potDraw(){
   // a faint guide line from the score down to the pile
   if(!pot.busy&&pot.pend<S.potCap){ctx.strokeStyle='#ffd16633';ctx.setLineDash([3,9]);ctx.lineDashOffset=-now*40;ctx.beginPath();ctx.moveTo(W/2,G.top-30);ctx.lineTo(W/2,G.ground-pileH-10);ctx.stroke();ctx.setLineDash([])}
   // notices, faint in the background behind the coins
-  pot.news.forEach((n,i)=>{const a=Math.min(1,n.age*3,(5-n.age)/1.2)*0.6,y=Math.max(230,G.ground*0.42)+i*64-(pot.news.length-1)*32;
-    ctx.globalAlpha=Math.max(0,a);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#eaf6f4';
-    ctx.font='800 26px Rubik,sans-serif';ctx.fillText(n.t,W/2,y);ctx.font='500 15px Rubik,sans-serif';ctx.fillStyle='#cfe8ea';ctx.fillText(n.b,W/2,y+24);ctx.globalAlpha=1});
   // the coin-pusher shelf: back wall with a sliding pusher, the deck, and the front lip
   // seen head-on and slightly from above: coming forward, the pusher drops lower on screen, grows a little,
   // catches more light and shows more of its top deck; going back it sinks into shadow
@@ -2097,7 +2113,7 @@ async function netRefresh(first) {
   }
   else {
     $('lobbyui').classList.remove('show');
-    if (wasLobby) { pot.pend = 0; pot.bank = 0; potClear('none'); goPot(); toast('Orb', 'The game has started. Now try to forget about it.'); }
+    if (wasLobby) { pot.pend = 0; pot.bank = 0; potClear('none'); goPot(); toast('Game on!', 'The game has started. Now try to forget about it.'); }
   }
   renderPotGroup();
   if (wasNull || first) subscribeEvents();
@@ -2141,7 +2157,7 @@ function subscribeEvents() {
       else if (ev.kind === 'scoop') { toast(who + ' scooped the house tray', '+' + fmtN(Number(ev.amount) || 0) + ' for being patient.'); netRefresh(); }
       else if (ev.kind === 'shielded') toast(who + "'s shield held", 'Their pot survived the cash-in.');
       else if (ev.kind === 'caught') toast(who + ' got caught', 'They cashed in with an orb waiting.');
-      else if (ev.kind === 'joined') { toast('Orb', who + ' joined the game'); netRefresh(); }
+      else if (ev.kind === 'joined') { toast('New player', who + ' joined the game'); netRefresh(); }
       else if (ev.kind === 'ready' || ev.kind === 'started') netRefresh();
       else if (ev.kind === 'truce') netRefresh().then(() => toast('TRUCE!', 'Hold until the meter hits ' + ONLINE.group.truce + ', then first to cash in wins it.'));
       else if (ev.kind === 'truce_broken') { toast(who + ' broke the truce!', 'They cashed in early and got docked.'); netRefresh(); }
