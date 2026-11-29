@@ -134,7 +134,7 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
 .netbar{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translate(-50%,-160%);z-index:40;display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;
   background:#2a0716f2;border:1px solid #ff6b57;color:#ffd6cf;font:600 14px Rubik,sans-serif;box-shadow:0 0 18px #ff4a3a55;transition:transform .3s ease;pointer-events:none}
 .netbar.show{transform:translate(-50%,0)}.netbar i{width:9px;height:9px;border-radius:50%;background:#ff4a3a;box-shadow:0 0 8px #ff4a3a;animation:bulbchase 1s infinite}
-#notifui{z-index:32}.howui.tipui{z-index:33;background:#0d020999;justify-content:center;backdrop-filter:blur(2px)}.howui.tipui .cards{flex:0 0 auto;justify-content:center;overflow:visible;padding:0 6vw}.howui.tipui .hc{min-height:0;padding:22px 22px 24px;animation:tipin .35s ease-out}.howui.tipui .hc img{width:96px;height:96px}.howui.tipui .hbtns{margin-top:18px}@keyframes tipin{from{transform:translateY(24px) scale(.96);opacity:0}}#msg{z-index:35}#notifui .card{text-align:center}.nlist{text-align:left;margin:10px 0 12px;padding-left:20px;color:#f3e6ff;line-height:1.6}
+#notifui{z-index:32}#cropui{z-index:34}.howui.tipui{z-index:33;background:#0d020999;justify-content:center;backdrop-filter:blur(2px)}.howui.tipui .cards{flex:0 0 auto;justify-content:center;overflow:visible;padding:0 6vw}.howui.tipui .hc{min-height:0;padding:22px 22px 24px;animation:tipin .35s ease-out}.howui.tipui .hc img{width:96px;height:96px}.howui.tipui .hbtns{margin-top:18px}@keyframes tipin{from{transform:translateY(24px) scale(.96);opacity:0}}#msg{z-index:35}#notifui .card{text-align:center}.nlist{text-align:left;margin:10px 0 12px;padding-left:20px;color:#f3e6ff;line-height:1.6}
 /* ===== art director's cut: the Vegas theme for every card, button and overlay ===== */
 body{background:#1a0716}
 button{background:#1e0a1ed9;border:1px solid #36e0ff77;border-radius:14px;color:#dff8ff;box-shadow:0 0 10px #36e0ff22,inset 0 0 8px #36e0ff14}
@@ -262,6 +262,7 @@ button.primary:active{transform:translateY(3px);box-shadow:0 0 0 3px #8a4a0c,0 2
     <button id="restart" class="proto">New puzzle</button>
     <button id="reset" class="proto">Default values</button>
     <button id="copy" class="proto">Copy settings</button>
+    <button id="myPhoto">Change my photo</button>
     <button id="tipsAgain">Show tips again</button>
     <button id="closeTune">Close</button>
   </div>
@@ -291,6 +292,13 @@ button.primary:active{transform:translateY(3px);box-shadow:0 0 0 3px #8a4a0c,0 2
   <div class="tbtns"><button id="tPlay" class="primary">Play</button></div>
   <div class="ver" id="tVer"></div>
 </div>
+<div class="joinui" id="cropui"><div class="card" style="text-align:center">
+  <h1 style="font-size:22px">Line up your face</h1>
+  <p style="text-align:center;font-size:14px;margin:0 0 10px">Drag to move, pinch or use the slider to zoom.</p>
+  <canvas id="cropCv" width="560" height="560" style="position:static;inset:auto;width:280px;height:280px;border-radius:50%;touch-action:none;display:block;margin:0 auto;box-shadow:0 0 0 3px #ffd166,0 0 24px #ff4fa366;background:#000"></canvas>
+  <input type="range" id="cropZoom" min="1" max="4" step="0.01" value="1" style="width:240px;min-height:30px;padding:0;border:0;background:none;accent-color:#ffd166;margin:16px auto 6px;display:block">
+  <button id="cropOk" class="primary">Use this photo</button><button id="cropNo">Cancel</button>
+</div></div>
 <div class="howui tipui" id="tipui"><div class="cards" id="tipCard"></div><div class="hbtns"><button id="tipOk" class="primary">Got it</button></div></div>
 <div class="howui" id="howui">
   <h1>How to play</h1>
@@ -1916,6 +1924,7 @@ function backPush() { if (BACK.armed) return; try { history.pushState({ spamly: 
 document.addEventListener('pointerdown', backPush, true);
 function onBack() {
   const shut = id => { if ($(id).classList.contains('show')) { $(id).classList.remove('show'); return true; } return false; };
+  if (CROP.close) { CROP.close(); return true; }
   if ($('tipui').classList.contains('show')) { tipClose(); return true; }
   for (const id of ['howui', 'notifui', 'resultsui']) if (shut(id)) return true;
   for (const id of ['labpanel', 'drawer']) if ($(id).classList.contains('open')) { $(id).classList.remove('open'); return true; }
@@ -1951,7 +1960,7 @@ function tip(k,onClose){
 }
 const tipOn=id=>$(id).classList.contains('show');
 function tipReady(k){
-  for(const id of ['titleui','howui','notifui','joinui','lobbyui','resultsui','duelui','win'])if(tipOn(id))return false;
+  for(const id of ['titleui','howui','notifui','joinui','lobbyui','resultsui','duelui','win','cropui'])if(tipOn(id))return false;
   for(const id of ['drawer','labpanel'])if($(id).classList.contains('open'))return false;
   if(k==='slot')return tipOn('slotui');
   if(tipOn('slotui'))return false;
@@ -1974,6 +1983,7 @@ setInterval(()=>{if(!TIP.open&&TIP.q.length)tipNext()},700);
 if(/[?&]lab/.test(location.search))window.__tip=()=>({q:TIP.q.map(t=>t.k),open:TIP.open,mode,on:['titleui','howui','notifui','joinui','lobbyui','resultsui','duelui','win','slotui','potui'].filter(tipOn),g:ONLINE&&ONLINE.group&&{s:ONLINE.group.started,e:ONLINE.group.ended},lob:ONLINE&&ONLINE.inLobby,vis:document.visibilityState});
 function tipClose(){const cb=TIP.cb;TIP.cb=null;TIP.last=Date.now();if(cb)cb();TIP.open=null;$('tipui').classList.remove('show')}
 $('tipOk').onclick=tipClose;
+$('myPhoto').onclick=()=>{$('drawer').classList.remove('open');$('jphoto2').click()};
 $('tipsAgain').onclick=()=>{try{localStorage.removeItem('orbTips')}catch(e){}flash('Tips will show again',1400)};
 function titleOpen(){
   const m=$('titleMarq');m.querySelectorAll('.tb').forEach(b=>b.remove());
@@ -2397,16 +2407,43 @@ function showJoin(err) {
   try { const n = localStorage.getItem('orbName'); if (n && !$('jname').value) $('jname').value = n; } catch (e) {}
 }
 
-async function shrinkPhoto(file) {
-  const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const x = c.getContext('2d'), s = Math.max(256 / im.width, 256 / im.height);
-  x.drawImage(im, 128 - im.width * s / 2, 128 - im.height * s / 2, im.width * s, im.height * s);
-  return await new Promise(res => c.toBlob(res, 'image/jpeg', 0.82));
+/* Picking a photo opens a cropper: drag and zoom so the face sits in the circle, then it's cut to 256x256.
+   The photo is read upright using the camera's rotation tag, so sideways phone photos come out right. */
+async function loadUpright(file) {
+  try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (e) { return await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); }); }
 }
+function cropPhoto(file) {
+  return new Promise(async (resolve, reject) => {
+    let im; try { im = await loadUpright(file); } catch (e) { reject(new Error('could not read that photo')); return; }
+    const cv = $('cropCv'), x = cv.getContext('2d'), N = cv.width, iw = im.width, ih = im.height;
+    const base = Math.max(N / iw, N / ih);   // zoom 1 = the photo just fills the circle
+    const C = { z: 1, cx: iw / 2, cy: ih / 2 }, pts = new Map(); let pinch = null;
+    const clamp = () => { const half = N / 2 / (base * C.z); C.cx = Math.min(iw - half, Math.max(half, C.cx)); C.cy = Math.min(ih - half, Math.max(half, C.cy)); };
+    const draw = () => { clamp(); const k = base * C.z; x.fillStyle = '#000'; x.fillRect(0, 0, N, N); x.drawImage(im, N / 2 - C.cx * k, N / 2 - C.cy * k, iw * k, ih * k); };
+    const zoomTo = z => { C.z = Math.min(4, Math.max(1, z)); $('cropZoom').value = C.z; draw(); };
+    const scale = () => N / cv.getBoundingClientRect().width;
+    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: C.z }; } };
+    cv.onpointermove = e => { const p = pts.get(e.pointerId); if (!p) return;
+      if (pts.size === 1) { const k = base * C.z; C.cx -= (e.clientX - p.x) * scale() / k; C.cy -= (e.clientY - p.y) * scale() / k; }
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()]; zoomTo(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d); } else draw(); };
+    cv.onpointerup = cv.onpointercancel = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
+    cv.onwheel = e => { e.preventDefault(); zoomTo(C.z * (e.deltaY < 0 ? 1.1 : 0.9)); };
+    $('cropZoom').oninput = () => zoomTo(Number($('cropZoom').value));
+    const done = ok => { $('cropui').classList.remove('show'); CROP.close = null;
+      if (!ok) { resolve(null); return; }
+      const c = document.createElement('canvas'); c.width = c.height = 256; const k = base * C.z * 256 / N;
+      c.getContext('2d').drawImage(im, 128 - C.cx * k, 128 - C.cy * k, iw * k, ih * k);
+      c.toBlob(resolve, 'image/jpeg', 0.85); };
+    $('cropOk').onclick = () => done(true); $('cropNo').onclick = () => done(false); CROP.close = () => done(false);
+    zoomTo(1); $('cropui').classList.add('show');
+  });
+}
+const CROP = { close: null, join: null };
+if (/[?&]lab/.test(location.search)) window.__crop = cropPhoto;
 
-async function uploadMyPhoto(file) {
-  const blob = await shrinkPhoto(file);
+async function uploadMyPhoto(blob) {
   const { data: { user } } = await sbc.auth.getUser();
   const path = user.id + '.jpg';
   const { error } = await sbc.storage.from('photos').upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
@@ -2423,8 +2460,7 @@ async function doJoin(create) {
   try {
     if (create) await rpc('create_group', { p_group_name: $('jgname').value, p_player_name: name, p_minutes: 10080 });
     else await rpc('join_group', { p_code: $('jcode').value, p_player_name: name });
-    const f = $('jphoto').files && $('jphoto').files[0];
-    if (f) { try { await uploadMyPhoto(f); } catch (e) { flash('Photo not saved: ' + e.message); } }
+    if (CROP.join) { try { await uploadMyPhoto(CROP.join); } catch (e) { flash('Photo not saved: ' + e.message); } }
     history.replaceState(null, '', location.pathname);
     await netRefresh(true);
     goPot();
@@ -2434,8 +2470,8 @@ async function doJoin(create) {
 /* ----- invite, notifications, results ----- */
 async function invite() {
   const url = location.origin + location.pathname + '?join=' + ONLINE.group.code;
-  const text = 'Join our game of Orb. You lose by remembering it. Code ' + ONLINE.group.code;
-  if (navigator.share) { try { await navigator.share({ title: 'Orb', text, url }); return; } catch (e) {} }
+  const text = 'Join our game of Spamly Wars. Code ' + ONLINE.group.code;
+  if (navigator.share) { try { await navigator.share({ title: 'Spamly Wars', text, url }); return; } catch (e) {} }
   try { await navigator.clipboard.writeText(text + ' ' + url); toast('Invite copied', 'Paste it into the family WhatsApp.'); }
   catch (e) { toast('Your game code', ONLINE.group.code + ' · ' + url); }
 }
@@ -2504,9 +2540,14 @@ $('nYes').onclick = async () => { $('notifui').classList.remove('show'); await e
 $('nNo').onclick = () => $('notifui').classList.remove('show');
 $('resultsClose').onclick = () => $('resultsui').classList.remove('show');
 $('resultsAgain').onclick = async () => { try { await rpc('reset_to_lobby'); $('resultsui').classList.remove('show'); await netRefresh(); } catch (e) { toast('Could not restart', e.message); } };
+$('jphoto').addEventListener('change', async e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  try { const blob = await cropPhoto(f); if (blob) CROP.join = blob; else if (!CROP.join) e.target.value = ''; } catch (err) { toast('Photo not used', err.message); e.target.value = ''; }
+});
 $('jphoto2').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
-  try { await uploadMyPhoto(f); toast('Photo saved', 'Your face is on everyone\'s board.'); netRefresh(); } catch (err) { toast('Photo not saved', err.message); }
+  e.target.value = '';
+  try { const blob = await cropPhoto(f); if (!blob) return; await uploadMyPhoto(blob); toast('Photo saved', 'Your face is on everyone\'s board.'); netRefresh(); } catch (err) { toast('Photo not saved', err.message); }
 });
 
 /* ---------- test lab: ?lab runs the whole game against a pretend server with bot players ---------- */
