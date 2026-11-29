@@ -1941,21 +1941,38 @@ const TIPS={
   truce:['sprites/neon_horseshoe.png','Truce!','Hold your nerve. Cash in before the meter reaches the target and it costs you. Once it’s full, the <b>first to cash in wins</b> the lot.']};
 const TIP={q:[],open:null};
 function tipSeen(){try{return JSON.parse(localStorage.getItem('orbTips')||'{}')}catch(e){return {}}}
-// icons, heat and the after-cash-in tip come up again later, so they wait if another card has just been shown
+// A card only shows when its part of the game is actually on screen with nothing over it (title, join, lobby,
+// results, settings...), and only once the game has started. Until then it waits in the queue.
+// Icons, heat and the after-cash-in card also wait 20 s after another card, so two never land back to back.
 const TIP_PATIENT={icons:1,heat:1,caught:1};
 function tip(k,onClose){
   if(!TIPS[k]||tipSeen()[k]||TIP.open===k||TIP.q.some(t=>t.k===k))return;
-  if(TIP_PATIENT[k]&&(TIP.open||Date.now()-(TIP.last||0)<20000))return;
-  for(const id of ['titleui','howui'])if($(id).classList.contains('show'))return;   // not seen yet: it will come up again
-  TIP.q.push({k,onClose});if(!TIP.open)tipNext();
+  TIP.q.push({k,onClose});
+}
+const tipOn=id=>$(id).classList.contains('show');
+function tipReady(k){
+  for(const id of ['titleui','howui','notifui','joinui','lobbyui','resultsui','duelui','win'])if(tipOn(id))return false;
+  for(const id of ['drawer','labpanel'])if($(id).classList.contains('open'))return false;
+  if(k==='slot')return tipOn('slotui');
+  if(tipOn('slotui'))return false;
+  if(!ONLINE||!ONLINE.group||!ONLINE.group.started||ONLINE.group.ended||ONLINE.inLobby)return false;   // only in a running game
+  if(k==='ball')return mode==='ball'&&!done;
+  if(k==='fire')return mode==='peg'&&tipOn('pegui');
+  if(TIP_PATIENT[k]&&Date.now()-(TIP.last||0)<20000)return false;
+  return mode==='pot'&&tipOn('potui');
 }
 function tipNext(){
-  const t=TIP.q.shift();if(!t){TIP.open=null;$('tipui').classList.remove('show');return}
+  TIP.open=null;$('tipui').classList.remove('show');
+  if(document.visibilityState!=='visible')return;
+  const i=TIP.q.findIndex(t=>tipReady(t.k));if(i<0)return;
+  const t=TIP.q.splice(i,1)[0];
   TIP.open=t.k;TIP.cb=t.onClose;const [img,h,b]=TIPS[t.k];
   $('tipCard').innerHTML='<div class="hc"><img alt="" src="'+img+'"><h2>'+h+'</h2><p>'+b+'</p></div>';$('tipui').classList.add('show');
   try{const v=tipSeen();v[t.k]=1;localStorage.setItem('orbTips',JSON.stringify(v))}catch(e){}
 }
-function tipClose(){const cb=TIP.cb;TIP.cb=null;TIP.last=Date.now();if(cb)cb();tipNext()}
+setInterval(()=>{if(!TIP.open&&TIP.q.length)tipNext()},700);
+if(/[?&]lab/.test(location.search))window.__tip=()=>({q:TIP.q.map(t=>t.k),open:TIP.open,mode,on:['titleui','howui','notifui','joinui','lobbyui','resultsui','duelui','win','slotui','potui'].filter(tipOn),g:ONLINE&&ONLINE.group&&{s:ONLINE.group.started,e:ONLINE.group.ended},lob:ONLINE&&ONLINE.inLobby,vis:document.visibilityState});
+function tipClose(){const cb=TIP.cb;TIP.cb=null;TIP.last=Date.now();if(cb)cb();TIP.open=null;$('tipui').classList.remove('show')}
 $('tipOk').onclick=tipClose;
 $('tipsAgain').onclick=()=>{try{localStorage.removeItem('orbTips')}catch(e){}flash('Tips will show again',1400)};
 function titleOpen(){
@@ -2058,7 +2075,7 @@ async function netRefresh(first) {
   if (!st.group.ended) ONLINE.endShown = false;
   if (ONLINE.inLobby) {
     if (wasLobby === false) { pot.pend = 0; pot.bank = 0; potClear('none'); if (mode !== 'pot') goPot(); }
-    renderLobby(); setTimeout(renderLobby, 800);
+    renderLobby(); setTimeout(() => { if (ONLINE && ONLINE.inLobby) renderLobby(); }, 800);
   }
   else {
     $('lobbyui').classList.remove('show');
