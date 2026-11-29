@@ -1343,16 +1343,16 @@ async function slotSpin(){
 }
 function tick(){if(!ac)return;try{const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=320+Math.random()*80;g.gain.setValueAtTime(0.015,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.03);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+0.04)}catch(e){}}
 // someone cashed in: the gust matches their cash-in, so it only takes as much as they banked
-function gustHit(amt){
-  if(mode!=='pot'||pot.busy)return;
+function gustHit(amt,who){
+  if(mode!=='pot'||pot.busy)return;pot.gustAt=Date.now();
   if(myShields()>0&&pot.pend>=1)return shieldBlock();
   if(!(amt>0)||amt>=pot.pend-0.5)return windAway(true);
-  gustAway(amt);
+  gustAway(amt,who);
 }
-function gustAway(amt){
+function gustAway(amt,who){
   ensureAudio();const f=Math.min(1,amt/Math.max(1,pot.pend));potClear('frac',f);pot.pend=Math.max(0,pot.pend-amt);pot.wind=0.9;
   noiseBurst(0.7,300,1500,0.3);navigator.vibrate&&navigator.vibrate(50);
-  toast('You blew it','A gust took '+fmtN(amt)+' from your pot.');
+  toast('You blew it',(who?who+' cashed in '+fmtN(amt)+', and the gust took ':'A gust took ')+fmtN(amt)+' from your pot.');
 }
 function windAway(noShield){
   ensureAudio();if(mode!=='pot'||pot.busy)return;
@@ -2083,7 +2083,10 @@ async function netRefresh(first) {
   // server values drive the pot; if it dropped since we last looked, someone cashed in
   if (!pot.busy && mode === 'pot') {
     const np = Number(st.me.pending);
-    if (!wasNull && st.group.started && ONLINE.inLobby === false && np < pot.pend - 1 && pot.pend > 3) { if (np < 1) windAway(true); else gustAway(pot.pend - np); }
+    // Gusts normally arrive as live events. This catches one the live feed missed, but small gaps are just the
+    // phone's estimate drifting from the server's (or rounding right after a gust), so those are corrected silently.
+    const drop = pot.pend - np, missed = drop > Math.max(1, pot.pend * 0.1, S.potCap * 0.005) && Date.now() - (pot.gustAt || 0) > 10000;
+    if (!wasNull && st.group.started && ONLINE.inLobby === false && missed && pot.pend > 3) { if (np < 1) windAway(true); else gustAway(drop); }
     pot.pend = np; pot.bank = Number(st.me.banked);
   }
   S.potCap = Number(st.group.cap); S.potRate = Number(st.group.rate) / 3600;
@@ -2151,7 +2154,7 @@ function subscribeEvents() {
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'events', filter: 'group_id=eq.' + ONLINE.group.id }, ({ new: ev }) => {
       if (ev.actor === ONLINE.me.id) return;
       const who = (ONLINE.members.find(m => m.id === ev.actor) || {}).name || 'Someone';
-      if (ev.kind === 'cashed') { if (mode === 'pot' && !pot.busy) gustHit(ev.amount == null ? Infinity : Number(ev.amount)); else if (myShields() > 0) toast('Your shield held!', 'Someone cashed in, but your pot is safe.'); else toast('You blew it', 'Someone cashed in.'); setTimeout(netRefresh, 1500); }
+      if (ev.kind === 'cashed') { if (mode === 'pot' && !pot.busy) gustHit(ev.amount == null ? Infinity : Number(ev.amount), who); else if (myShields() > 0) toast('Your shield held!', who + ' cashed in, but your pot is safe.'); else toast('You blew it', who + ' cashed in.'); setTimeout(netRefresh, 1500); }
       else if (ev.kind === 'tilt') { toast(who + ' TILTED!', 'Their cash-ins are spilling into the house tray.'); netRefresh(); }
       else if (ev.kind === 'scoop') { toast(who + ' scooped the house tray', '+' + fmtN(Number(ev.amount) || 0) + ' for being patient.'); netRefresh(); }
       else if (ev.kind === 'shielded') toast(who + "'s shield held", 'Their pot survived the cash-in.');
