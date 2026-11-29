@@ -1,5 +1,7 @@
 // Spamly Wars: a Trusted Web Activity. The app is a full-screen Chrome window onto the live game at
 // https://t-339.github.io/orb-game/, so every web deploy reaches everyone without a new APK.
+// Signed with the key in the KEYSTORE_B64 / KEYSTORE_PASS repo secrets; the site vouches for it in
+// https://t-339.github.io/.well-known/assetlinks.json (repo T-339/T-339.github.io).
 plugins { id 'com.android.application' }
 
 def vc = (System.getenv('VERSION_CODE') ?: '1') as int
