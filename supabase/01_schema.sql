@@ -559,8 +559,10 @@ begin
   end loop;
 
   -- playing the ball game cools you right off
+  -- and buys you a breather: no new orbs for a while (1/56 of the game: 26 min in a day game)
   update public.players set banked = nb, pending_base = 0, pending_since = now(), can_fire = true, inventory = inv,
-         heat = 0, heat_at = now(), tilt_until = null
+         heat = 0, heat_at = now(), tilt_until = null,
+         immune_until = greatest(coalesce(immune_until, now()), now() + make_interval(secs => greatest(10, g.duration_minutes * 60 / 56.0)::int))
    where id = p.id;
   update public.balls set status = 'solved', finished_at = now() where id = b.id;
   return json_build_object('banked', round(nb), 'used', round(used), 'leftover', round(leftover), 'inventory', inv);
@@ -585,12 +587,14 @@ drop function if exists public.fire(uuid, text);
 create or replace function public.fire(p_targets uuid[], p_mod text default null, p_bonus numeric default 0)
 returns json language plpgsql security definer set search_path = public as $$
 declare p public.players; g public.groups; t public.players; alt uuid; tid uuid; out json[] := '{}'; redirected boolean;
+        n int; why text; duel boolean := coalesce(p_mod = 'quickdraw', false);
 begin
   select * into p from public.players where id = auth.uid() for update;
   if not found then raise exception 'not in a game'; end if;
   if not p.can_fire then raise exception 'your barrel is empty'; end if;
   select * into g from public.groups where id = p.group_id;
   if g.deadline is not null and now() >= g.deadline then raise exception 'the round is over'; end if;
+  select count(*) into n from public.players where group_id = g.id;
   if p_mod is not null then
     if coalesce((p.inventory ->> p_mod)::int, 0) < 1 then raise exception 'you have no % banked', p_mod; end if;
     update public.players set inventory = jsonb_set(inventory, array[p_mod], to_jsonb((inventory ->> p_mod)::int - 1)) where id = p.id;
@@ -601,13 +605,26 @@ begin
   foreach tid in array (select array(select distinct x from unnest(p_targets) x limit 2)) loop
     select * into t from public.players where id = tid and group_id = g.id;
     if not found then continue; end if;
-    redirected := false;
-    -- an immune target bounces the ball to someone else
-    if t.id <> p.id and t.immune_until > now() then
-      select id into alt from public.players
-       where group_id = g.id and id <> p.id and id <> t.id and (immune_until is null or immune_until <= now())
+    redirected := false; why := null;
+    -- someone is always left without an orb: at most players - 1 in play (wild orbs stop at half), past that it fizzles
+    if not duel and (select count(*) from public.balls where group_id = g.id and status in ('waiting','playing')) >= greatest(1, n - 1) then
+      out := out || json_build_object('target', t.id, 'target_name', t.name, 'asked', tid, 'fizzled', true, 'why', 'full');
+      continue;
+    end if;
+    -- one orb per player, and no orbs for anyone immune or catching their breath after a ball game:
+    -- the orb bounces to someone free, or fizzles if nobody is
+    if t.id <> p.id and (t.immune_until > now()
+        or (not duel and exists(select 1 from public.balls where target = t.id and status in ('waiting','playing')))) then
+      why := case when t.immune_until > now() then 'immune' else 'busy' end;
+      select id into alt from public.players o
+       where o.group_id = g.id and o.id <> p.id and o.id <> t.id and (o.immune_until is null or o.immune_until <= now())
+         and not exists(select 1 from public.balls where target = o.id and status in ('waiting','playing'))
        order by random() limit 1;
-      if alt is not null then select * into t from public.players where id = alt; redirected := true; end if;
+      if alt is null then
+        out := out || json_build_object('target', t.id, 'target_name', t.name, 'asked', tid, 'fizzled', true, 'why', why);
+        continue;
+      end if;
+      select * into t from public.players where id = alt; redirected := true;
     end if;
     if p_mod = 'quickdraw' and t.id <> p.id then
       insert into public.duels(group_id, challenger, target, prize)
@@ -617,7 +634,7 @@ begin
       exit;
     end if;
     perform public._target_ball(g, t.id, p.id, case when p_mod = 'quickdraw' then null else p_mod end);
-    out := out || json_build_object('target', t.id, 'target_name', t.name, 'redirected', redirected, 'asked', tid);
+    out := out || json_build_object('target', t.id, 'target_name', t.name, 'redirected', redirected, 'asked', tid, 'why', why);
   end loop;
   return array_to_json(out);
 end $$;
@@ -838,3 +855,8 @@ grant execute on function public.create_group(text, text, int), public.set_ready
   public.set_profile(text, text), public.save_push(text, text, text), public.my_state(), public.cash_in(),
   public.finish_ball(uuid, numeric, int, numeric, jsonb), public.fire(uuid[], text, numeric), public.results(),
   public.admin_settings(jsonb), public._my_group() to authenticated;
+
+-- tidy up: nobody keeps more than one orb waiting (from before the one-orb rule)
+delete from public.balls b where b.status = 'waiting' and exists(
+  select 1 from public.balls o where o.target = b.target and o.id <> b.id
+     and (o.status = 'playing' or (o.status = 'waiting' and (o.created_at, o.id) < (b.created_at, b.id))));

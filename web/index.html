@@ -2255,14 +2255,18 @@ async function fireOnline(who) {
   $('pegui').innerHTML = '<p>Sending the orb…</p>';
   try {
     const res = await rpc('fire', { p_targets: who.map(w => memberIds[w]), p_mod: peg.mod || null, p_bonus: peg.pts || 0 });
-    const lines = res.map(x => x.redirected
-      ? esc((ONLINE.members.find(m => m.id === x.asked) || {}).name || 'They') + ' was immune, so it bounced to <b>' + esc(x.target_name) + '</b>'
+    const nm = x => esc((ONLINE.members.find(m => m.id === x.asked) || {}).name || 'They');
+    const because = x => x.why === 'busy' ? ' already has an orb waiting' : ' is catching their breath';
+    const lines = res.map(x => x.fizzled
+      ? (x.why === 'full' ? 'Too many orbs in play already, so <b>yours fizzled</b>' : nm(x) + because(x) + ' and nobody else is free, so <b>it fizzled</b>')
+      : x.redirected
+      ? nm(x) + because(x) + ', so it bounced to <b>' + esc(x.target_name) + '</b>'
       : x.duel ? 'You challenged <b>' + esc(x.target_name) + '</b> to a Quickdraw. Get ready'
       : (x.target === ONLINE.me.id ? '<b>Your own orb</b> is waiting for you' : 'The orb is waiting for <b>' + esc(x.target_name) + '</b>'));
     ONLINE.canFire = false;
     if (res.some(x => x.duel)) setTimeout(() => netRefresh().catch(() => {}), 400);
     const isDuel = res.some(x => x.duel);
-    $('pegui').innerHTML = '<p>' + lines.join('<br>') + (isDuel ? '…' : (peg.mod ? ', carrying ' + esc(MODS[peg.mod].n) : '') + '. They won\'t know until they cash in.') + '</p>';
+    $('pegui').innerHTML = '<p>' + lines.join('<br>') + (isDuel ? '…' : res.every(x => x.fizzled) ? '. Your peg points still count.' : (peg.mod ? ', carrying ' + esc(MODS[peg.mod].n) : '') + '. They won\'t know until they cash in.') + '</p>';
     setTimeout(() => { if (mode === 'peg' && peg === board) goPot(); }, isDuel ? 1500 : 3000);
   } catch (e) {
     $('pegui').innerHTML = '<p>' + esc(e.message) + '</p>';
@@ -2697,8 +2701,14 @@ function labFire(pid, targets, mod, bonus) {
   p.banked = Math.max(0, p.banked + Math.max(-0.3 * LAB.g.cap, Math.min(0.35 * LAB.g.cap, bonus || 0))); p.can_fire = false;
   const out = [];
   for (const tid of [...new Set(targets)].slice(0, 2)) {
-    let t = labP(tid), red = false; if (!t) continue;
-    if (t.id !== pid && t.immune > labNow()) { const alt = LAB.players.filter(o => o.id !== pid && o.id !== t.id && !(o.immune > labNow())); if (alt.length) { t = alt[Math.floor(Math.random() * alt.length)]; red = true; } }
+    let t = labP(tid), red = false, why = null; if (!t) continue;
+    const duel = mod === 'quickdraw', busy = o => LAB.balls.some(b => b.target === o.id && (b.status === 'waiting' || b.status === 'playing'));
+    if (!duel && LAB.balls.filter(b => b.status === 'waiting' || b.status === 'playing').length >= Math.max(1, LAB.players.length - 1)) { out.push({ target: t.id, target_name: t.name, asked: tid, fizzled: true, why: 'full' }); continue; }
+    if (t.id !== pid && (t.immune > labNow() || (!duel && busy(t)))) {
+      why = t.immune > labNow() ? 'immune' : 'busy';
+      const alt = LAB.players.filter(o => o.id !== pid && o.id !== t.id && !(o.immune > labNow()) && !busy(o));
+      if (!alt.length) { out.push({ target: t.id, target_name: t.name, asked: tid, fizzled: true, why }); continue; }
+      t = alt[Math.floor(Math.random() * alt.length)]; red = true; }
     if (mod === 'quickdraw' && t.id !== pid) {
       const d = { id: 'duel' + Math.random().toString(36).slice(2), challenger: pid, target: t.id, prize: Math.max(50, Math.round((p.banked + t.banked) / 4)), status: 'pending', created: labNow() };
       LAB.duels.push(d);
@@ -2706,7 +2716,7 @@ function labFire(pid, targets, mod, bonus) {
       out.push({ target: t.id, target_name: t.name, redirected: red, asked: tid, duel: true }); break;
     }
     labTarget(t.id, pid, mod === 'quickdraw' ? null : mod);
-    out.push({ target: t.id, target_name: t.name, redirected: red, asked: tid });
+    out.push({ target: t.id, target_name: t.name, redirected: red, asked: tid, why });
   }
   return out;
 }
@@ -2737,7 +2747,7 @@ const LABRPC = {
     const used = rate * Math.max(1, Math.min(3600, p_seconds || 60)) + Math.max(0, Math.min(50, p_wrong || 0)) * g.penalty, fromPend = Math.min(p.base, used), left = p.base - fromPend;
     p.banked = Math.max(0, p.banked - (used - fromPend)) + Math.max(0, Math.min(300, p_bonus || 0)) + left;
     for (const [k, v] of Object.entries(p_drops || {})) if (['invis', 'slippery', 'extra', 'jumpy', 'drain', 'splatter'].includes(k) || (k === 'quickdraw' && g.duration <= 10)) p.inventory[k] = (p.inventory[k] || 0) + Math.min(5, v);
-    p.base = 0; p.since = labNow(); p.can_fire = true; b.status = 'solved';
+    p.base = 0; p.since = labNow(); p.can_fire = true; b.status = 'solved'; p.immune = Math.max(p.immune || 0, labNow() + Math.max(10, LAB.g.duration * 60 / 56) * 1000);
     return { banked: Math.round(p.banked), used: Math.round(used), leftover: Math.round(left), inventory: p.inventory };
   },
   fire({ p_targets, p_mod, p_bonus }) { return labFire('me', p_targets, p_mod, p_bonus); },
