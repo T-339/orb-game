@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Spamly Wars</string>
+    <string name="launch_url">https://t-339.github.io/orb-game/?app=1</string>
+    <string name="asset_statements">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://t-339.github.io\" } }]</string>
+</resources>
