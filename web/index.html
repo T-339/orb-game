@@ -15,7 +15,7 @@
    PICTURE: the full-screen perspective room with the spinning orb
    COLOUR and TYPE: deep sea-teal room, warm copper orb, coral spots, mint for done; Rubik
    LAYOUT: game fills the screen, thin HUD on top, tuning drawer slides up from the bottom */
-:root{color-scheme:dark;--bg:#0b2229;--wall:#123540;--line:#2b6a78;--ink:#eaf6f4;--dim:#8fb4b6;--coral:#ff6b57;--mint:#5fe0b0;--panel:#0f2c35f2}
+:root{color-scheme:dark;--bg:#1a0716;--wall:#2a0a22;--line:#6b3a5a;--ink:#f3e6ff;--dim:#c9a6c0;--coral:#ff6b57;--mint:#5fe0b0;--panel:#1e0818f5;--gold:#ffd166}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 Rubik,system-ui,sans-serif;overflow:hidden}
 canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
@@ -129,6 +129,95 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
 #jerr{color:var(--coral);min-height:20px;text-align:center}
 #resultsList{list-style:none;padding:0;margin:12px 0}#resultsList li{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}#resultsList span{margin-left:auto;font-weight:800;color:#ffd166}
 @media (prefers-reduced-motion:reduce){.drawer{transition:none}.cash::after{animation:none}}
+
+/* ===== art director's cut: the Vegas theme for every card, button and overlay ===== */
+body{background:#1a0716}
+button{background:#1e0a1ed9;border:1px solid #36e0ff77;border-radius:14px;color:#dff8ff;box-shadow:0 0 10px #36e0ff22,inset 0 0 8px #36e0ff14}
+button:disabled{opacity:.45}
+button.primary,.joinui .primary,.resultsui .primary{background:radial-gradient(120% 140% at 50% 0%,#fff6c8 0%,#ffd166 38%,#f0a020 78%,#c06a10 100%);color:#3a1204;border:2px solid #fff1b8;font-family:Bungee,Rubik,sans-serif;font-weight:400;letter-spacing:1px;text-shadow:0 1px 0 #fff6d0;box-shadow:0 0 0 3px #8a4a0c,0 5px 0 3px #4a2406,0 0 18px #ffb43a55}
+button.primary:active{transform:translateY(3px);box-shadow:0 0 0 3px #8a4a0c,0 2px 0 3px #4a2406}
+.card{background:radial-gradient(120% 90% at 50% 0%,#4a1030f0,#1e0614f5 72%);border:2px solid #e8b04a;box-shadow:0 0 0 4px #4a2406,0 0 40px #ff4fa333,0 20px 50px #000c;border-radius:22px}
+.card h1,.joinui h1,.resultsui h1{font:400 30px/1.1 Bungee,Rubik,sans-serif;color:#ffd166;text-shadow:0 2px 0 #8a4a0c,0 0 18px #ffb43a66;letter-spacing:.5px}
+.card p,.lsmall{color:#e0c4d8}
+.joinui,.resultsui{background:linear-gradient(#14040ee6,#14040ef2),url(sprites/art_backglass.jpg) center/cover}
+.joinui label{color:#ffd166;font:400 13px Bungee,Rubik,sans-serif;letter-spacing:.5px}
+.joinui input,.drawer input:not([type]),.drawer input[type=text]{background:#14040e;border:1px solid #8a4a6e;color:#f3e6ff;border-radius:12px}
+.joinui input:focus{border-color:#36e0ff}
+.lh{font:400 15px Bungee,Rubik,sans-serif;color:#ff8fd1;letter-spacing:1px;text-shadow:0 0 10px #ff4fa366}
+.joinui .or{color:#c9a6c0}
+#lgCode{font-family:Bungee,Rubik,sans-serif;font-size:20px}
+#lgDur{gap:6px}#lgDur button{flex:1 1 30%;min-height:40px;font-size:14px;border-radius:999px;padding:0 8px}
+#lgDur button.on{background:#ff4fa3;border-color:#ffd6ec;color:#fff;box-shadow:0 0 14px #ff4fa388;font-weight:800}
+#lgReady.isready{background:radial-gradient(120% 140% at 50% 0%,#e6fff5,#8af0c8 38%,#3fcf98 78%,#1f7a58);border-color:#d0fff0;box-shadow:0 0 0 3px #135a40,0 5px 0 3px #0a3424,0 0 18px #5fe0b066}
+/* lobby: each player sits in a ring of marquee bulbs that light up when they're ready */
+.lplayers{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}
+.lplayers li{flex-direction:column;border:0;padding:8px 4px;text-align:center;gap:6px;border-radius:16px;background:#14040e99}
+.lplayers .seat{position:relative;width:64px;height:64px;display:grid;place-items:center}
+.lplayers .seat img,.lplayers .seat .ph{width:52px;height:52px;border-radius:50%;object-fit:cover;background:#3a0c26;color:#ffd166;font:400 22px Bungee,Rubik,sans-serif;display:grid;place-items:center;border:2px solid #6b3a5a}
+.lplayers .bulb{position:absolute;width:6px;height:6px;margin:-3px;border-radius:50%;background:#5a3a16}
+.lplayers li.ready .bulb{background:#fff3c4;box-shadow:0 0 6px #ffbe3c,0 0 12px #ffbe3c;animation:bulbchase 1.2s linear infinite}
+.lplayers li.ready .seat img,.lplayers li.ready .seat .ph{border-color:#ffd166;box-shadow:0 0 14px #ffd16688}
+@keyframes bulbchase{0%,60%,100%{opacity:1}30%{opacity:.25}}
+.lplayers .nm{font-size:14px;font-weight:700;color:#f3e6ff;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lplayers .st{margin:0;font:400 11px Bungee,Rubik,sans-serif;letter-spacing:.5px}.lplayers .ok{color:#5fe0b0}.lplayers .wait{color:#c9a6c0}
+/* settings drawer */
+.drawer{background:linear-gradient(#2a0a22f8,#14040ef8);border-top:2px solid #e8b04a;box-shadow:0 -10px 30px #000a}
+.drawer h2{font:400 17px Bungee,Rubik,sans-serif;color:#ffd166;letter-spacing:.5px}
+.drawer p{color:#d8bcd0}
+/* final-minute countdown, duel and slot backdrops */
+.countdown{font:400 84px/1 Bungee,Rubik,sans-serif;color:#ffd6cf;text-shadow:0 0 10px #ff2a1a,0 0 30px #ff2a1a,0 4px 0 #3a0a06}
+.duelui{background:radial-gradient(circle at 50% 40%,#5a1030f5,#14040ef8)}
+.duelui h1{font-family:Bungee,Rubik,sans-serif;font-weight:400;color:#ff8fd1;text-shadow:0 0 18px #ff4fa3}
+.duelui .huge{font-family:Bungee,Rubik,sans-serif;font-weight:400}
+.slotui{background:#14040ee0}
+.slottitle{font-family:Monoton,Bungee,sans-serif!important;font-weight:400!important;letter-spacing:4px}
+/* results: a jackpot podium */
+.resultsui .card{text-align:center}
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:8px;margin:14px 0 6px}
+.podium .pl{display:flex;flex-direction:column;align-items:center;width:31%}
+.podium .face{width:56px;height:56px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#3a0c26;color:#ffd166;font:400 22px Bungee,Rubik,sans-serif;border:3px solid currentColor;margin-bottom:6px}
+.podium .p1 .face{width:76px;height:76px;font-size:30px;box-shadow:0 0 24px #ffd166aa;animation:winnerglow 1.4s ease-in-out infinite}
+@keyframes winnerglow{50%{box-shadow:0 0 40px #ffd166}}
+.podium .nm,.podium .sc,.podium .face{margin-left:auto;margin-right:auto}.howui .hc img[src*=icon]{border-radius:26px}
+.podium .nm{font-weight:800;font-size:14px;color:#f3e6ff;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.podium .sc{font:400 13px Bungee,Rubik,sans-serif;margin-bottom:6px}
+.podium .step{width:100%;border-radius:10px 10px 4px 4px;display:grid;place-items:center;font:400 26px Bungee,Rubik,sans-serif;color:#3a1204}
+.podium .p1{color:#ffd166}.podium .p1 .step{height:96px;background:linear-gradient(#fff6c8,#ffd166 40%,#c06a10)}
+.podium .p2{color:#dfe6ec}.podium .p2 .step{height:68px;background:linear-gradient(#ffffff,#c8d0d8 45%,#6a737c)}
+.podium .p3{color:#e0a070}.podium .p3 .step{height:48px;background:linear-gradient(#ffe0c0,#d8884a 45%,#7a3a10)}
+#resultsList{text-align:left;padding:0;margin:0;list-style:none}#resultsList li{display:flex;gap:8px;padding:6px 4px;border-top:1px solid #6b3a5a66}#resultsList li span{margin-left:auto;font-family:Bungee,Rubik,sans-serif;color:#ffd166}
+/* title screen */
+.titleui{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));
+  background:radial-gradient(circle at 50% 38%,#4a103088,#14040ef2 70%),url(sprites/art_backglass.jpg) center/cover;text-align:center;overflow:hidden}
+.titleui.show{display:flex}
+.titleui .marq{position:relative;padding:26px 22px 20px;border-radius:26px;background:radial-gradient(circle at 50% 60%,#7a1430,#2a0614);border:4px solid #e8b04a;box-shadow:0 0 0 5px #4a2406,0 0 50px #ff4fa355;width:min(340px,92vw)}
+.titleui .marq .tb{position:absolute;width:9px;height:9px;margin:-4.5px;border-radius:50%;background:#fff3c4;box-shadow:0 0 6px #ffbe3c,0 0 14px #ffbe3c;animation:bulbchase 1.1s linear infinite}
+.titleui .t1{font:400 clamp(40px,13vw,60px)/1 Monoton,Bungee,sans-serif;color:#ffe3f2;text-shadow:0 0 6px #ff4fa3,0 0 18px #ff4fa3,0 0 36px #ff4fa3;letter-spacing:2px;animation:neonflick 7s infinite}
+.titleui .t2{font:400 clamp(44px,15vw,68px)/1 Bungee,Rubik,sans-serif;color:#ffd166;text-shadow:0 3px 0 #c07a1a,0 6px 0 #5a2c06,0 0 26px #ffb43a99;margin-top:6px}
+@keyframes neonflick{0%,93%,100%{opacity:1}94%{opacity:.4}95%{opacity:1}96.5%{opacity:.55}97.5%{opacity:1}}
+.titleui .orb{width:min(150px,38vw);height:min(150px,38vw);border-radius:50%;background:url(icon-512.png) center/130% no-repeat;box-shadow:0 0 40px #ff4fa366;animation:orbfloat 4s ease-in-out infinite}
+@keyframes orbfloat{50%{transform:translateY(-8px)}}
+.titleui .tag{color:#e9bfd9;font-size:15px;margin:0;max-width:300px}
+.titleui .tbtns{display:flex;flex-direction:column;gap:12px;width:min(300px,86vw)}
+.titleui .tbtns button{min-height:52px;font-size:17px}
+.titleui .tbtns .primary{min-height:64px;font-size:24px}
+.titleui .ver{position:absolute;bottom:max(8px,env(safe-area-inset-bottom));font-size:11px;color:#8a6a80}
+/* how to play */
+.howui{position:fixed;inset:0;z-index:31;display:none;flex-direction:column;background:linear-gradient(#14040ef2,#14040ef8),url(sprites/art_backglass.jpg) center/cover;padding:max(18px,env(safe-area-inset-top)) 0 max(18px,env(safe-area-inset-bottom))}
+.howui.show{display:flex}
+.howui h1{font:400 24px Bungee,Rubik,sans-serif;color:#ffd166;text-align:center;margin:4px 0 10px;text-shadow:0 0 16px #ffb43a66}
+.howui .cards{flex:1;display:flex;align-items:center;overflow-x:auto;scroll-snap-type:x mandatory;gap:14px;padding:0 9vw;scrollbar-width:none}
+.howui .cards::-webkit-scrollbar{display:none}
+.howui .hc{flex:0 0 82vw;max-width:380px;scroll-snap-align:center;border-radius:22px;padding:28px 22px 30px;min-height:46vh;justify-content:center;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;
+  background:radial-gradient(120% 90% at 50% 0%,#4a1030f0,#1e0614f5 72%);border:2px solid #e8b04a;box-shadow:0 0 0 4px #4a2406,0 0 30px #ff4fa333}
+.howui .hc img{width:120px;height:120px;object-fit:contain;filter:drop-shadow(0 0 14px #ff4fa366)}
+.howui .hc h2{font:400 20px Bungee,Rubik,sans-serif;color:#ff8fd1;margin:4px 0;text-shadow:0 0 12px #ff4fa366}
+.howui .hc p{margin:0;color:#f3e6ff;font-size:16px;line-height:1.4}
+.howui .hc p b{color:#ffd166}
+.howui .dots{display:flex;justify-content:center;gap:8px;margin:14px 0}
+.howui .dots i{width:9px;height:9px;border-radius:50%;background:#6b3a5a}.howui .dots i.on{background:#ffd166;box-shadow:0 0 8px #ffd166}
+.howui .hbtns{display:flex;gap:10px;justify-content:center;padding:0 24px}.howui .hbtns button{flex:1;max-width:200px;min-height:52px}
+@media (prefers-reduced-motion:reduce){.titleui .t1,.titleui .orb,.titleui .marq .tb,.lplayers li.ready .bulb,.podium .p1 .face{animation:none}}
 </style>
 <script>document.write('<script src="config.js?t='+Date.now()+'"><\/script>')</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
@@ -182,6 +271,20 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
     <div class="btns"><button id="windbtn" class="proto">Simulate someone cashing in</button><button id="inviteBtn" hidden>Invite</button><button id="installBtn" hidden>Install app</button><button id="notifBtn" hidden>Turn on notifications</button><button id="potTune">Settings</button></div></div>
 </div>
 <div class="toast" id="toast"></div>
+<div class="titleui" id="titleui">
+  <div class="marq" id="titleMarq"><div class="t1">SPAMLY</div><div class="t2">WARS</div></div>
+  <div class="orb" aria-hidden="true"></div>
+  <p class="tag">The family game you lose by remembering.</p>
+  <div class="tbtns"><button id="tPlay" class="primary">Play</button><button id="tHow">How to play</button></div>
+  <div class="ver" id="tVer"></div>
+</div>
+<div class="howui" id="howui">
+  <h1>How to play</h1>
+  <div class="cards" id="howCards"></div>
+  <div class="dots" id="howDots"></div>
+  <div class="hbtns"><button id="howNext" class="primary">Next</button></div>
+</div>
+
 <div class="slotui" id="slotui"><div class="slotbox">
   <div class="slottitle">SLOTS</div>
   <div class="reels"><div class="reel"><img id="reel0" alt=""></div><div class="reel"><img id="reel1" alt=""></div><div class="reel"><img id="reel2" alt=""></div></div>
@@ -195,7 +298,7 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
 <div class="countdown" id="countdown"></div>
 <div class="duelui" id="duelui"><div id="duelbox"></div></div>
 <div class="joinui" id="joinui"><div class="card">
-  <h1>Orb</h1><p style="text-align:center;color:var(--dim)">The game you lose by remembering.</p>
+  <h1>Spamly Wars</h1><p style="text-align:center;color:var(--dim)">The family game you lose by remembering.</p>
   <label for="jname">Your name</label><input id="jname" maxlength="24" autocomplete="given-name">
   <label for="jphoto">Your selfie (optional)</label><input type="file" id="jphoto" accept="image/*" capture="user">
   <label for="jcode">Game code</label><input id="jcode" maxlength="6" autocapitalize="characters">
@@ -1788,6 +1891,34 @@ document.addEventListener('visibilitychange',()=>{if(!ac)return;try{if(document.
  $('musicOn').checked=MUSIC.on;$('musicVol').value=MUSIC.vol;$('musicVolOut').textContent=Math.round(MUSIC.vol*100)+'%';
  $('musicOn').onchange=e=>{MUSIC.on=e.target.checked;musicSave();if(MUSIC.on){ensureAudio();musicStart()}else musicStop()};
  $('musicVol').oninput=e=>{MUSIC.vol=+e.target.value;$('musicVolOut').textContent=Math.round(MUSIC.vol*100)+'%';musicSave();musicSetVol()};}
+/* ---------- title screen and how to play ---------- */
+const HOW=[
+  ['sprites/coin0.png','Cash in','Your pot fills with coins all the time, with <b>no limit</b>. Tap <b>Cash in</b> to bank it. Everyone else gets hit by a gust the same size as your cash-in.'],
+  ['icon-192.png','Don’t get caught','Orbs land on players. Cash in while one is waiting for you and you’re <b>caught</b>: half your pot goes and you play the ball game.'],
+  ['sprites/neon_star.png','The ball game','Tap and swipe the orb to hit its chips <b>in order</b>. Be quick: the longer you take, the more drains away.'],
+  ['sprites/neon_arrow.png','Fire back','Win the ball game and you get to fire. <b>Pull the plunger</b>, tap to flip, and land it on someone’s face. Gold pegs pay, grey pegs cost.'],
+  ['sprites/icon_seven.png','Icons and slots','Tap icons as they drop for small bonuses. <b>Three in a row</b> pays big, slots pop up now and then, and three shields give you a <b>shield</b> that saves your pot once.'],
+  ['sprites/hs_bell.png','Keep your cool','Cash in too fast and the striker climbs. The <b>hot seat</b> draws orbs, and ringing the bell <b>tilts</b> your machine. Cool off and you can scoop the <b>house tray</b>.'],
+  ['sprites/neon_horseshoe.png','Truces','When a truce starts, hold your nerve. Cash in before the meter reaches the target and it costs you. After it, the <b>first to cash in wins</b> the lot.']];
+function howOpen(){
+  $('howCards').innerHTML=HOW.map(([img,t,b])=>'<div class="hc"><img alt="" src="'+img+'"><h2>'+t+'</h2><p>'+b+'</p></div>').join('');
+  $('howDots').innerHTML=HOW.map((_,i)=>'<i'+(i?'':' class="on"')+'></i>').join('');
+  $('howCards').scrollLeft=0;$('howNext').textContent='Next';$('howui').classList.add('show');
+}
+function howIndex(){const c=$('howCards'),w=c.firstChild?c.firstChild.getBoundingClientRect().width+14:1;return Math.round(c.scrollLeft/w)}
+$('howCards').addEventListener('scroll',()=>{const i=howIndex();[...$('howDots').children].forEach((d,k)=>d.classList.toggle('on',k===i));$('howNext').textContent=i>=HOW.length-1?'Let’s play':'Next'},{passive:true});
+$('howNext').onclick=()=>{const i=howIndex();if(i>=HOW.length-1){$('howui').classList.remove('show');try{localStorage.setItem('orbHowSeen','1')}catch(e){}return}
+  const c=$('howCards'),w=c.firstChild.getBoundingClientRect().width+14;c.scrollTo({left:(i+1)*w,behavior:'smooth'})};
+function titleOpen(){
+  const m=$('titleMarq');m.querySelectorAll('.tb').forEach(b=>b.remove());
+  const n=26;for(let k=0;k<n;k++){const t=k/n,b=document.createElement('i');b.className='tb';const per=t*4,side=Math.floor(per),f=per-side;
+    const [x,y]=side===0?[f*100,0]:side===1?[100,f*100]:side===2?[100-f*100,100]:[0,100-f*100];b.style.left=x+'%';b.style.top=y+'%';b.style.animationDelay=(-k*0.09)+'s';m.appendChild(b)}
+  $('tVer').textContent='Spamly Wars'+(CFG&&CFG.build?' · build '+CFG.build:'');
+  $('titleui').classList.add('show');
+}
+$('tPlay').onclick=()=>{ensureAudio();musicStart();$('titleui').classList.remove('show');let seen=null;try{seen=localStorage.getItem('orbHowSeen')}catch(e){}if(!seen)howOpen()};
+$('tHow').onclick=()=>{ensureAudio();musicStart();howOpen()};
+if(!/[?&]lab\b/.test(location.search))setTimeout(titleOpen,0);
 $('slotSpin').onclick=slotSpin;$('slotDone').onclick=()=>{$('slotui').classList.remove('show','jackpot');slotState.spins=0;for(const ic of pot.icons.splice(0))popIcon(ic);pot.iconT=Math.max(pot.iconT,4)};
 $('cashin').onclick=cashIn;$('windbtn').onclick=windAway;
 $('potTune').onclick=()=>$('drawer').classList.add('open');
@@ -2140,13 +2271,13 @@ function renderLobby() {
   $('lgCode').textContent = g.code;
   $('lgPlayers').innerHTML = ONLINE.members.map(m => {
     const im = m.photo && photoCache[m.photo] ? '<img alt="" src="' + photoCache[m.photo].src + '">' : '<span class="ph">' + esc((m.name || '?')[0].toUpperCase()) + '</span>';
-    return '<li>' + im + '<span>' + esc(m.name) + (m.id === me.id ? ' (you)' : '') + '</span>' +
-      (m.ready ? '<span class="st ok">Ready</span>' : '<span class="st wait">Not ready</span>') + '</li>';
+    let bulbs = ''; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; bulbs += '<i class="bulb" style="left:' + (50 + Math.cos(a) * 46).toFixed(1) + '%;top:' + (50 + Math.sin(a) * 46).toFixed(1) + '%;animation-delay:' + (-k * 0.1).toFixed(2) + 's"></i>'; }
+    return '<li class="' + (m.ready ? 'ready' : '') + '"><span class="seat">' + bulbs + im + '</span><span class="nm">' + esc(m.name) + (m.id === me.id ? ' (you)' : '') + '</span>' +
+      (m.ready ? '<span class="st ok">Ready</span>' : '<span class="st wait">Waiting</span>') + '</li>';
   }).join('');
   const dur = Number(g.duration);
   $('lgDur').innerHTML = DURS.map(([m, l]) => '<button data-m="' + m + '" class="' + (m === dur ? 'on' : '') + '"' + (admin ? '' : ' disabled') + '>' + l + '</button>').join('');
-  const fill = 60 * Number(g.cap) / Number(g.rate);
-  $('lgSpeed').textContent = (admin ? '' : 'Chosen by whoever started the game. ') + 'Pots fill in about ' + fmtMins(fill) +
+  $('lgSpeed').textContent = (admin ? '' : 'Chosen by whoever started the game. ') + 'Pots grow by about ' + fmtN(Number(g.rate) / 60) + ' a minute, with no limit' +
     '. An orb left too long goes off after ' + fmtMins(Number(g.stuck_hours) * 60) + '.' + (g.quiet ? ' No notifications 10pm to 8am.' : '');
   if (document.activeElement !== $('lgMyName')) $('lgMyName').value = me.name;
   $('lgNotif').hidden = !('Notification' in window && 'PushManager' in window) || (Notification.permission === 'granted' && localStorage.getItem('orbPushOK') === '1');
@@ -2256,8 +2387,12 @@ async function enablePush() {
 async function showResults(raise) {
   try {
     const rows = await rpc('results');
-    $('resultsList').innerHTML = rows.map((r, i) => '<li><b>' + (i + 1) + '.</b> ' + esc(r.name) + (r.id === ONLINE.me.id ? ' (you)' : '') +
-      '<span>' + fmtN(Number(r.score)) + '</span></li>').join('');
+    const face = r => { const m = (ONLINE.members || []).find(m => m.id === r.id), ph = m && m.photo && photoCache[m.photo];
+      return ph ? '<img class="face" alt="" src="' + ph.src + '">' : '<span class="face">' + esc((r.name || '?')[0].toUpperCase()) + '</span>'; };
+    const pl = (r, k) => r ? '<div class="pl p' + k + '">' + face(r) + '<span class="nm">' + esc(r.name) + (r.id === ONLINE.me.id ? ' (you)' : '') + '</span><span class="sc">' + fmtN(Number(r.score)) + '</span><div class="step">' + k + '</div></div>' : '<div class="pl"></div>';
+    $('resultsList').innerHTML = '<div class="podium">' + pl(rows[1], 2) + pl(rows[0], 1) + pl(rows[2], 3) + '</div>' +
+      rows.slice(3).map((r, i) => '<li><b>' + (i + 4) + '.</b> ' + esc(r.name) + (r.id === ONLINE.me.id ? ' (you)' : '') + '<span>' + fmtN(Number(r.score)) + '</span></li>').join('');
+    if (!$('resultsui').classList.contains('show')) { fanfare && fanfare(); for (let i = 0; i < 120; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.6, sp = 300 + Math.random() * 700; parts.push({ x: W / 2, y: H * 0.35, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, w: 4 + Math.random() * 7, h: 3 + Math.random() * 4, c: ['#ffd166', '#ff4fa3', '#36e0ff', '#5fe0b0', '#ffffff'][i % 5], rot: Math.random() * 6, vr: (Math.random() - .5) * 20, life: 2 + Math.random(), age: 0 }); } }
     $('resultsWinner').textContent = rows[0] ? rows[0].name + ' wins!' : 'Round over';
     $('resultsAgain').hidden = false;
     $('resultsui').classList.add('show');
@@ -2585,7 +2720,7 @@ function labClient() {
 /* ----- lab panel: jump anywhere, step through with Next, change every variable ----- */
 const labMods = new Set();
 function labEnsureStarted() { if (!LAB.g.started_at) labStart(); }
-function labCloseAll() { { const me = LAB.players && LAB.players.find(p => p.id === 'me'); if (me) { me.slot = 0; me.can_fire = false; } } $('slotui').classList.remove('show', 'jackpot'); slotState.spins = 0; for (const d of LAB.duels) if (d.status === 'pending' || d.status === 'armed') { d.status = 'void'; d.finished = labNow() - 20000; } for (const id of ['win', 'pegui', 'resultsui', 'lobbyui']) $(id).classList.remove('show'); for (const id of ['drawer', 'labpanel']) $(id).classList.remove('open'); if (ONLINE) { ONLINE.duel = null; } $('duelui').classList.remove('show', 'draw'); }
+function labCloseAll() { { const me = LAB.players && LAB.players.find(p => p.id === 'me'); if (me) { me.slot = 0; me.can_fire = false; } } $('slotui').classList.remove('show', 'jackpot'); slotState.spins = 0; for (const d of LAB.duels) if (d.status === 'pending' || d.status === 'armed') { d.status = 'void'; d.finished = labNow() - 20000; } for (const id of ['win', 'pegui', 'resultsui', 'lobbyui']) $(id).classList.remove('show'); for (const id of ['drawer', 'labpanel']) $(id).classList.remove('open'); if (ONLINE) { ONLINE.duel = null; } $('duelui').classList.remove('show', 'draw'); for (const id of ['titleui', 'howui']) $(id).classList.remove('show'); }
 async function labGoPot() { labCloseAll(); ONLINE.endShown = false; await netRefresh(); goPot(); }
 function labMyBall(mod, status) {
   const me = labP('me'); LAB.balls.filter(b => b.target === 'me' && (b.status === 'waiting' || b.status === 'playing')).forEach(b => b.status = 'solved');
@@ -2613,6 +2748,8 @@ const LABJUMPS = [
   ['Get hot', async () => { labEnsureStarted(); LAB.balls.filter(b => b.target === 'me' && b.status === 'waiting').forEach(b => b.status = 'solved'); const me = labP('me'); me.base = Math.max(me.base, LAB.g.cap * 0.3); me.since = labNow(); me.heat = labSeat() - 0.6; me.heatAt = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 500); }],
   ['Get tilted', async () => { labEnsureStarted(); LAB.balls.filter(b => b.target === 'me' && b.status === 'waiting').forEach(b => b.status = 'solved'); const me = labP('me'); me.base = Math.max(me.base, LAB.g.cap * 0.5); me.since = labNow(); me.heat = labBell() - 0.6; me.heatAt = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 500); }],
   ['Scoop the house tray', async () => { labEnsureStarted(); LAB.balls.filter(b => b.target === 'me' && b.status === 'waiting').forEach(b => b.status = 'solved'); const me = labP('me'); LAB.g.house_tray = 240; me.heat = 0; me.base = Math.max(me.base, LAB.g.cap * 0.3); me.since = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 1200); }],
+  ['Title screen', async () => { labCloseAll(); titleOpen(); }],
+  ['How to play', async () => { labCloseAll(); howOpen(); }],
   ['Final countdown', async () => { labEnsureStarted(); LAB.g.deadline = labNow() + 65000; await labGoPot(); }],
   ['Results', async () => { labEnsureStarted(); LAB.players.forEach((p, i) => { if (p.id !== 'me' && !p.banked) p.banked = 300 + Math.round(Math.random() * 1500); }); LAB.g.deadline = labNow() - 1000; labCloseAll(); ONLINE.endShown = false; await netRefresh(); }],
 ];
