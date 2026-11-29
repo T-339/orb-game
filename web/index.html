@@ -130,6 +130,11 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
 #resultsList{list-style:none;padding:0;margin:12px 0}#resultsList li{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}#resultsList span{margin-left:auto;font-weight:800;color:#ffd166}
 @media (prefers-reduced-motion:reduce){.drawer{transition:none}.cash::after{animation:none}}
 
+/* connection banner and notification explainer */
+.netbar{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translate(-50%,-160%);z-index:40;display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;
+  background:#2a0716f2;border:1px solid #ff6b57;color:#ffd6cf;font:600 14px Rubik,sans-serif;box-shadow:0 0 18px #ff4a3a55;transition:transform .3s ease;pointer-events:none}
+.netbar.show{transform:translate(-50%,0)}.netbar i{width:9px;height:9px;border-radius:50%;background:#ff4a3a;box-shadow:0 0 8px #ff4a3a;animation:bulbchase 1s infinite}
+#notifui{z-index:32}#msg{z-index:35}#notifui .card{text-align:center}.nlist{text-align:left;margin:10px 0 12px;padding-left:20px;color:#f3e6ff;line-height:1.6}
 /* ===== art director's cut: the Vegas theme for every card, button and overlay ===== */
 body{background:#1a0716}
 button{background:#1e0a1ed9;border:1px solid #36e0ff77;border-radius:14px;color:#dff8ff;box-shadow:0 0 10px #36e0ff22,inset 0 0 8px #36e0ff14}
@@ -271,10 +276,17 @@ button.primary:active{transform:translateY(3px);box-shadow:0 0 0 3px #8a4a0c,0 2
     <div class="btns"><button id="windbtn" class="proto">Simulate someone cashing in</button><button id="inviteBtn" hidden>Invite</button><button id="installBtn" hidden>Install app</button><button id="notifBtn" hidden>Turn on notifications</button><button id="potTune">Settings</button></div></div>
 </div>
 <div class="toast" id="toast"></div>
+<div class="netbar" id="netbar"><i></i>No connection. Retrying…</div>
+<div class="joinui" id="notifui"><div class="card">
+  <h1>Stay in the game</h1>
+  <p style="text-align:center">Turn on notifications and your phone will buzz when:</p>
+  <ul class="nlist"><li>someone’s cash-in hits your pot</li><li>an orb lands on you, or someone gets caught</li><li>a truce starts or you’re challenged to a duel</li></ul>
+  <p style="text-align:center;font-size:14px">Alerts are bundled so you only get one at a time, and long games stay quiet overnight.</p>
+  <button id="nYes" class="primary">Turn on notifications</button><button id="nNo">Not now</button>
+</div></div>
 <div class="titleui" id="titleui">
   <div class="marq" id="titleMarq"><div class="t1">SPAMLY</div><div class="t2">WARS</div></div>
   <div class="orb" aria-hidden="true"></div>
-  <p class="tag">The family game you lose by remembering.</p>
   <div class="tbtns"><button id="tPlay" class="primary">Play</button><button id="tHow">How to play</button></div>
   <div class="ver" id="tVer"></div>
 </div>
@@ -447,7 +459,7 @@ function newPuzzle(modList){
 function resetSeq(){for(const s of spots)s.done=false;nextIdx=0;resets++;flash('Wrong spot!');
   let sub='';if(!armed&&Math.random()<S.backfireChance){armed=true;sub='Backfire armed'}
   if(S.wrongPenalty>0||sub){penalty+=S.wrongPenalty;pops.push({t:S.wrongPenalty?'-'+S.wrongPenalty:'Oops',col:'#ff6b57',c:'',sub,age:0})}navigator.vibrate&&navigator.vibrate(120)}
-function flash(t){const m=$('msg');m.textContent=t;m.style.opacity=1;clearTimeout(flash.h);flash.h=setTimeout(()=>m.style.opacity=0,600)}
+function flash(t,ms){const m=$('msg');m.textContent=t;m.style.opacity=1;clearTimeout(flash.h);flash.h=setTimeout(()=>m.style.opacity=0,ms||600)}
 function hud(){$('next').textContent=done?'✓':nextIdx+1;$('stats').textContent=resets+(resets===1?' reset':' resets')+' · '+pokes+' taps';
   $('bf').hidden=!armed;
   const m=$('mods');m.hidden=!mods.size;m.textContent=[...mods].map(k=>MODS[k].n).join(' · ');
@@ -1891,6 +1903,27 @@ document.addEventListener('visibilitychange',()=>{if(!ac)return;try{if(document.
  $('musicOn').checked=MUSIC.on;$('musicVol').value=MUSIC.vol;$('musicVolOut').textContent=Math.round(MUSIC.vol*100)+'%';
  $('musicOn').onchange=e=>{MUSIC.on=e.target.checked;musicSave();if(MUSIC.on){ensureAudio();musicStart()}else musicStop()};
  $('musicVol').oninput=e=>{MUSIC.vol=+e.target.value;$('musicVolOut').textContent=Math.round(MUSIC.vol*100)+'%';musicSave();musicSetVol()};}
+/* ---------- the phone's Back button ----------
+   One extra history entry is kept on top; each Back press lands in popstate, does the sensible thing
+   (close what's open, or refuse to abandon a game in progress) and pushes the entry back. Back on the
+   title screen lets the next press leave the app. */
+// Chrome skips history entries added without a tap, so the guard entry is (re)added on the next tap.
+const BACK = { armed: false };
+function backPush() { if (BACK.armed) return; try { history.pushState({ spamly: 1 }, ''); BACK.armed = true; } catch (e) {} }
+document.addEventListener('pointerdown', backPush, true);
+function onBack() {
+  const shut = id => { if ($(id).classList.contains('show')) { $(id).classList.remove('show'); return true; } return false; };
+  for (const id of ['howui', 'notifui', 'resultsui']) if (shut(id)) return true;
+  for (const id of ['labpanel', 'drawer']) if ($(id).classList.contains('open')) { $(id).classList.remove('open'); return true; }
+  if ($('slotui').classList.contains('show')) { if (!$('slotDone').hidden) $('slotDone').click(); else flash('Spin your spins first', 1600); return true; }
+  if ($('duelui').classList.contains('show')) return true;
+  if ($('titleui').classList.contains('show')) { flash('Press Back again to leave', 1600); return false; }
+  if (mode === 'ball') { flash('Finish the ball game first', 1600); return true; }
+  if ($('win').classList.contains('show')) { flash('Fire your orb first', 1600); return true; }
+  if (mode === 'peg') { if (peg && peg.result) goPot(); else flash('Launch your orb first', 1600); return true; }
+  titleOpen(); return true;
+}
+addEventListener('popstate', () => { BACK.armed = false; if (onBack()) backPush(); });
 /* ---------- title screen and how to play ---------- */
 const HOW=[
   ['sprites/coin0.png','Cash in','Your pot fills with coins all the time, with <b>no limit</b>. Tap <b>Cash in</b> to bank it. Everyone else gets hit by a gust the same size as your cash-in.'],
@@ -1931,11 +1964,20 @@ let sbc = null, ONLINE = null, realtime = null, memberIds = [], dropsThis = {}, 
 const photoCache = {};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+const NET = { down: false };
+function netDown(on) { if (on === NET.down) return; NET.down = on; $('netbar').classList.toggle('show', on); }
+const netErr = m => /fetch|network|load failed|timed? ?out|offline/i.test(m || '');
 async function rpc(fn, args) {
-  const { data, error } = await sbc.rpc(fn, args || {});
-  if (error) throw new Error(error.message.replace(/^.*?: /, ''));
+  if (navigator.onLine === false) { netDown(true); throw new Error('no connection'); }
+  let res; try { res = await sbc.rpc(fn, args || {}); } catch (e) { if (netErr(e.message) || !navigator.onLine) { netDown(true); throw new Error('no connection'); } throw e; }
+  const { data, error } = res;
+  if (error) { if (netErr(error.message)) { netDown(true); throw new Error('no connection'); } throw new Error(error.message.replace(/^.*?: /, '')); }
+  netDown(false);
   return data;
 }
+addEventListener('offline', () => netDown(true));
+addEventListener('online', () => { if (ONLINE) netRefresh().catch(() => {}); });
+setInterval(() => { if (NET.down && document.visibilityState === 'visible') netRefresh().catch(() => {}); }, 4000);
 
 async function netBoot() {
   if (LABMODE) {
@@ -2288,6 +2330,9 @@ function renderLobby() {
   $('lgStatus').textContent = ONLINE.members.length < 2 ? 'Waiting for at least one more player. Send the invite!'
     : waiting.length ? 'Starts when everyone is ready. Waiting for ' + waiting.join(', ') + '.' : 'Starting…';
   $('lgStart').hidden = !(admin && ONLINE.members.length >= 2);
+  // the first time someone reaches a lobby, explain notifications before the phone asks
+  let asked = '1'; try { asked = localStorage.getItem('orbNotifAsked'); } catch (e) {}
+  if (!asked && 'Notification' in window && Notification.permission === 'default' && !$('titleui').classList.contains('show') && !$('howui').classList.contains('show')) notifAsk();
 }
 $('lgDur').addEventListener('click', async e => {
   const m = e.target.dataset && e.target.dataset.m; if (!m || !ONLINE.group.is_admin) return;
@@ -2307,7 +2352,7 @@ $('lgLeave').onclick = async e => {
 $('lgMyName').addEventListener('change', async () => { try { await rpc('set_profile', { p_name: $('lgMyName').value, p_photo: null }); netRefresh(); } catch (e) {} });
 $('lgInvite').onclick = () => invite();
 $('lgPhoto').onclick = () => $('jphoto2').click();
-$('lgNotif').onclick = () => enablePush().then(() => renderLobby());
+$('lgNotif').onclick = () => notifAsk();
 $('lgInstall').onclick = () => $('installBtn').onclick();
 
 /* ----- joining ----- */
@@ -2420,7 +2465,10 @@ function renderOnlineTune() {
 $('jjoin').onclick = () => doJoin(false);
 $('jcreate').onclick = () => doJoin(true);
 $('inviteBtn').onclick = invite;
-$('notifBtn').onclick = enablePush;
+$('notifBtn').onclick = () => notifAsk();
+function notifAsk() { $('notifui').classList.add('show'); try { localStorage.setItem('orbNotifAsked', '1'); } catch (e) {} }
+$('nYes').onclick = async () => { $('notifui').classList.remove('show'); await enablePush(); if (ONLINE && ONLINE.inLobby) renderLobby(); };
+$('nNo').onclick = () => $('notifui').classList.remove('show');
 $('resultsClose').onclick = () => $('resultsui').classList.remove('show');
 $('resultsAgain').onclick = async () => { try { await rpc('reset_to_lobby'); $('resultsui').classList.remove('show'); await netRefresh(); } catch (e) { toast('Could not restart', e.message); } };
 $('jphoto2').addEventListener('change', async e => {
