@@ -223,7 +223,7 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
 </div></div>
 <div class="resultsui" id="resultsui"><div class="card">
   <h1 id="resultsWinner">Round over</h1><ol id="resultsList"></ol>
-  <div class="btns"><button id="resultsAgain" hidden>Back to the lobby</button><button id="resultsClose" class="primary">Close</button></div>
+  <div class="btns"><button id="resultsAgain" class="primary" hidden>Back to the lobby</button><button id="resultsClose">Stay here</button></div>
 </div></div>
 <input type="file" id="jphoto2" accept="image/*" capture="user" hidden>
 <div class="win" id="win"><div class="card">
@@ -1951,6 +1951,7 @@ $('installBtn').onclick = async () => {
 
 /* ----- cash in ----- */
 async function cashInOnline() {
+  if (ONLINE.group && (ONLINE.group.ended || ONLINE.endShown)) { showResults(); return; }
   if (pot.busy) return;
   if (pot.pend < 1) { flash('Nothing to cash in yet'); return; }
   const tr = ONLINE.group.truce;
@@ -2036,6 +2037,7 @@ function truceValue() {
   return Math.min(g.truce * 3, g.truceRate * Math.max(0, (Date.now() - (ONLINE.skew || 0) - g.truceAt) / 1000));
 }
 function renderTruce() {
+  if (ONLINE && ONLINE.group && (ONLINE.group.ended || ONLINE.endShown)) { $('trucebar').hidden = true; $('cashin').classList.remove('danger'); $('cashin').classList.add('go'); if ($('cashin').textContent !== 'See results') $('cashin').textContent = 'See results'; return; }
   const tr = ONLINE && ONLINE.group && ONLINE.group.started && !ONLINE.group.ended ? ONLINE.group.truce : null;
   $('trucebar').hidden = !tr;
   if (!tr) { if (!cashInOnline.sure) { $('cashin').classList.remove('danger', 'go'); $('cashin').textContent = 'Cash in'; } return; }
@@ -2061,7 +2063,7 @@ function endWatch() {
     for (const id of ['win', 'pegui']) $(id).classList.remove('show');
     $('drawer').classList.remove('open');
     mode = 'pot'; document.querySelector('.hud').style.display = 'none'; $('potui').classList.add('show');
-    $('fireBtn').hidden = true; $('trucebar').hidden = true;
+    $('fireBtn').hidden = true; $('trucebar').hidden = true; renderTruce();
     showResultsWhenReady(0);
   }
 }
@@ -2481,8 +2483,7 @@ function labTick() {
       if (free.length) { const pickW = free.map(p => Math.random() * (labHot(p) ? 0.25 : 1)), k = pickW.indexOf(Math.min(...pickW)); labTarget(free[k].id, null, null); LAB.lastWild = now; }
     }
   }
-  if (LAB.opts.autoTruce) labAutoTruce();
-  if (LAB.opts.lifelike) labBotsRun();
+  if (LAB.opts.lifelike) labBotsRun(); else if (LAB.opts.autoTruce) labAutoTruce();
   else if (LAB.opts.botRate > 0) for (const p of LAB.players) {
     if (p.id === 'me' || Math.random() >= LAB.opts.botRate / 60) continue;
     try {
@@ -2531,26 +2532,31 @@ function labBotSolve(p) {
 function labBotsRun() {
   const real = Date.now(), bots = LAB.players.filter(p => p.id !== 'me'); bots.forEach(labBotLife);
   const away = real - (LAB.lastRun || real) > 15000, sum = {}; LAB.lastRun = real;
-  for (let guard = 0; guard < 2000; guard++) {
+  if (!LAB.nextTruceRoll || LAB.nextTruceRoll < real - 8 * 86400000) LAB.nextTruceRoll = real;
+  let truces = 0;
+  for (let guard = 0; guard < 20000; guard++) {
     let due = null;
+    if (LAB.opts.autoTruce && LAB.nextTruceRoll <= real) due = { t: LAB.nextTruceRoll, k: 'truce' };
     for (const p of bots) { const L = p.life;
       if (L.solveAt && L.solveAt <= real && (!due || L.solveAt < due.t)) due = { p, t: L.solveAt, k: 'solve' };
       if (!L.solveAt && L.next <= real && (!due || L.next < due.t)) due = { p, t: L.next, k: 'check' }; }
     if (!due) break;
     LAB.simT = Math.min(due.t, real); if (away) LAB.mute = true;
+    if (due.k === 'truce') { const had = !!LAB.g.truce; labAutoTruce(60); if (!had && LAB.g.truce) truces++; LAB.nextTruceRoll = due.t + 60000; LAB.simT = null; LAB.mute = false; continue; }
     const s = sum[due.p.name] = sum[due.p.name] || { c: 0, k: 0 }, c0 = due.p.life.cashes, k0 = due.p.life.caught;
     if (due.k === 'solve') labBotSolve(due.p); else labBotCheck(due.p);
     s.c += due.p.life.cashes - c0; s.k += due.p.life.caught - k0;
     LAB.simT = null; LAB.mute = false;
   }
   if (away) { const parts = Object.entries(sum).filter(([, s]) => s.c).map(([n, s]) => n + ' cashed in ' + s.c + '×' + (s.k ? ' (caught ' + s.k + ')' : ''));
+    if (truces) parts.push(truces === 1 ? 'a truce came and went' : truces + ' truces came and went');
     toast('While you were away', parts.length ? parts.join(', ') : 'Nobody cashed in.', true); netRefresh(); }
 }
 // truces start on their own, like the server: ~3 a game, not in the first minute, last 15% or quiet hours
-function labAutoTruce() {
+function labAutoTruce(perSecs) {
   const g = LAB.g, now = labNow(); if (g.truce || LAB.players.length < 2 || now < g.started_at + 60000 || now > g.deadline - g.duration * 60000 * 0.15) return;
   if (g.duration >= 1440) { const h = new Date(now).getHours(); if (h >= 22 || h < 8) return; }
-  if (Math.random() >= Math.min(0.3, 3 / g.duration) / 60) return;
+  if (Math.random() >= Math.min(0.3, 3 / g.duration) * (perSecs || 1) / 60) return;
   const top = Math.max(0, ...LAB.players.map(labPend));
   g.truce = Math.round(Math.max(g.cap * 0.15, top * (1.2 + Math.random() * 0.4)) / 10) * 10; g.truce_at = now; g.truce_rate = g.truce / (6 + Math.random() * 14); labEvent('truce', null);
 }
