@@ -263,7 +263,6 @@ button.primary:active{transform:translateY(3px);box-shadow:0 0 0 3px #8a4a0c,0 2
     <button id="restart" class="proto">New puzzle</button>
     <button id="reset" class="proto">Default values</button>
     <button id="copy" class="proto">Copy settings</button>
-    <button id="myPhoto">Change my photo</button>
     <button id="tipsAgain">Show tips again</button>
     <button id="closeTune">Close</button>
   </div>
@@ -1999,7 +1998,6 @@ setInterval(()=>{if(!TIP.open&&TIP.q.length)tipNext()},700);
 if(/[?&]lab/.test(location.search))window.__tip=()=>({q:TIP.q.map(t=>t.k),open:TIP.open,mode,on:['titleui','howui','notifui','joinui','lobbyui','resultsui','duelui','win','slotui','potui'].filter(tipOn),g:ONLINE&&ONLINE.group&&{s:ONLINE.group.started,e:ONLINE.group.ended},lob:ONLINE&&ONLINE.inLobby,vis:document.visibilityState});
 function tipClose(){const cb=TIP.cb;TIP.cb=null;TIP.last=Date.now();if(cb)cb();TIP.open=null;$('tipui').classList.remove('show')}
 $('tipOk').onclick=tipClose;
-$('myPhoto').onclick=()=>{$('drawer').classList.remove('open');$('jphoto2').click()};
 $('tipsAgain').onclick=()=>{try{localStorage.removeItem('orbTips')}catch(e){}flash('Tips will show again',1400)};
 function titleOpen(){
   const m=$('titleMarq');m.querySelectorAll('.tb').forEach(b=>b.remove());
@@ -2565,7 +2563,7 @@ function renderOnlineTune() {
     '<button id="myPhotoBtn">Change my photo</button>' +
     (ONLINE.group.is_admin ? '<button id="restartBtn">Restart in the lobby</button>' : '') +
     '<button id="leaveBtn">Leave this game</button></div>';
-  $('myPhotoBtn').onclick = () => $('jphoto2').click();
+  $('myPhotoBtn').onclick = () => { $('drawer').classList.remove('open'); $('jphoto2').click(); };
   if (ONLINE.group.is_admin) $('restartBtn').onclick = async e => {
     if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'Tap again: everyone back to the lobby, scores reset'; return; }
     try { await rpc('reset_to_lobby'); $('drawer').classList.remove('open'); $('resultsui').classList.remove('show'); await netRefresh(); } catch (err) { toast('Could not restart', err.message); }
