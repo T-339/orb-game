@@ -2118,8 +2118,7 @@ async function netRefresh(first) {
   renderPotGroup();
   if (wasNull || first) subscribeEvents();
   if (st.group.ended && !ONLINE.endShown) { ONLINE.endShown = true; showResults(); }
-  if ('Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window)
-    $('notifBtn').hidden = Notification.permission === 'granted' && localStorage.getItem('orbPushOK') === '1';
+  pushCheck();
   $('inviteBtn').hidden = false;
   renderOnlineTune();
 }
@@ -2389,7 +2388,7 @@ function renderLobby() {
   $('lgSpeed').textContent = (admin ? '' : 'Chosen by whoever started the game. ') + 'Pots grow by about ' + fmtN(Number(g.rate) / 60) + ' a minute, with no limit' +
     '. An orb left too long goes off after ' + fmtMins(Number(g.stuck_hours) * 60) + '.' + (g.quiet ? ' No notifications 10pm to 8am.' : '');
   if (document.activeElement !== $('lgMyName')) $('lgMyName').value = me.name;
-  $('lgNotif').hidden = !('Notification' in window && 'PushManager' in window) || (Notification.permission === 'granted' && localStorage.getItem('orbPushOK') === '1');
+  $('lgNotif').hidden = !pushAskable();
   $('lgInstall').hidden = matchMedia('(display-mode: standalone)').matches;
   $('lgReady').textContent = me.ready ? "Ready! (tap to undo)" : "I'm ready";
   $('lgReady').classList.toggle('isready', !!me.ready);
@@ -2505,6 +2504,25 @@ function b64ToBytes(b64) {
   return Uint8Array.from(s, c => c.charCodeAt(0));
 }
 
+/* The notifications button only shows while the phone hasn't been asked yet. Once permission is granted the
+   subscription is checked quietly (and made, if missing) and kept in sync with the server, so it's simply on. */
+const pushOK = () => 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
+const pushAskable = () => pushOK() && Notification.permission === 'default';
+let pushSynced = false;
+async function pushCheck() {
+  if (!pushOK()) { $('notifBtn').hidden = true; return; }
+  $('notifBtn').hidden = !pushAskable();
+  if (Notification.permission !== 'granted' || pushSynced || LABMODE) return;
+  pushSynced = true;
+  try {
+    const reg = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) { const key = await rpc('vapid_public'); if (!key) { pushSynced = false; return; } sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) }); }
+    const j = sub.toJSON();
+    await rpc('save_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+    try { localStorage.setItem('orbPushOK', '1'); } catch (e) {}
+  } catch (e) { pushSynced = false; }
+}
 async function enablePush() {
   try {
     const reg = await navigator.serviceWorker.register('sw.js');
@@ -2518,7 +2536,7 @@ async function enablePush() {
     await rpc('save_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
     try { localStorage.setItem('orbPushOK', '1'); } catch (e) {}
     $('notifBtn').hidden = true;
-    toast('Notifications on', 'You\'ll hear when you lose the game.');
+    pushSynced = true; toast('Notifications on', 'Your phone will buzz when something happens to you.');
   } catch (e) { toast('Could not turn on notifications', e.message); }
 }
 
