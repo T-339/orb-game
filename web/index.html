@@ -134,7 +134,7 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
 .netbar{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translate(-50%,-160%);z-index:40;display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;
   background:#2a0716f2;border:1px solid #ff6b57;color:#ffd6cf;font:600 14px Rubik,sans-serif;box-shadow:0 0 18px #ff4a3a55;transition:transform .3s ease;pointer-events:none}
 .netbar.show{transform:translate(-50%,0)}.netbar i{width:9px;height:9px;border-radius:50%;background:#ff4a3a;box-shadow:0 0 8px #ff4a3a;animation:bulbchase 1s infinite}
-#notifui{z-index:32}#msg{z-index:35}#notifui .card{text-align:center}.nlist{text-align:left;margin:10px 0 12px;padding-left:20px;color:#f3e6ff;line-height:1.6}
+#notifui{z-index:32}.howui.tipui{z-index:33;background:#0d020999;justify-content:center;backdrop-filter:blur(2px)}.howui.tipui .cards{flex:0 0 auto;justify-content:center;overflow:visible;padding:0 6vw}.howui.tipui .hc{min-height:0;padding:22px 22px 24px;animation:tipin .35s ease-out}.howui.tipui .hc img{width:96px;height:96px}.howui.tipui .hbtns{margin-top:18px}@keyframes tipin{from{transform:translateY(24px) scale(.96);opacity:0}}#msg{z-index:35}#notifui .card{text-align:center}.nlist{text-align:left;margin:10px 0 12px;padding-left:20px;color:#f3e6ff;line-height:1.6}
 /* ===== art director's cut: the Vegas theme for every card, button and overlay ===== */
 body{background:#1a0716}
 button{background:#1e0a1ed9;border:1px solid #36e0ff77;border-radius:14px;color:#dff8ff;box-shadow:0 0 10px #36e0ff22,inset 0 0 8px #36e0ff14}
@@ -262,6 +262,7 @@ button.primary:active{transform:translateY(3px);box-shadow:0 0 0 3px #8a4a0c,0 2
     <button id="restart" class="proto">New puzzle</button>
     <button id="reset" class="proto">Default values</button>
     <button id="copy" class="proto">Copy settings</button>
+    <button id="tipsAgain">Show tips again</button>
     <button id="closeTune">Close</button>
   </div>
   <p id="build" style="margin-top:14px;font-size:13px"></p>
@@ -287,9 +288,10 @@ button.primary:active{transform:translateY(3px);box-shadow:0 0 0 3px #8a4a0c,0 2
 <div class="titleui" id="titleui">
   <div class="marq" id="titleMarq"><div class="t1">SPAMLY</div><div class="t2">WARS</div></div>
   <div class="orb" aria-hidden="true"></div>
-  <div class="tbtns"><button id="tPlay" class="primary">Play</button><button id="tHow">How to play</button></div>
+  <div class="tbtns"><button id="tPlay" class="primary">Play</button></div>
   <div class="ver" id="tVer"></div>
 </div>
+<div class="howui tipui" id="tipui"><div class="cards" id="tipCard"></div><div class="hbtns"><button id="tipOk" class="primary">Got it</button></div></div>
 <div class="howui" id="howui">
   <h1>How to play</h1>
   <div class="cards" id="howCards"></div>
@@ -455,6 +457,7 @@ function newPuzzle(modList){
     spots.push({v,done:false,next:performance.now()/1000+E('teleport')*(0.5+Math.random()),flick:0})}
   nextIdx=0;t0=performance.now();resets=0;pokes=0;done=false;dropsThis={};bonus=0;penalty=0;combo=0;tileCool=0;splats=[];glass=[];
   $('win').classList.remove('show');hud();
+  tip('ball',()=>{t0=performance.now();for(const sp of spots)sp.next=performance.now()/1000+E('teleport')*(0.5+Math.random())});
 }
 function resetSeq(){for(const s of spots)s.done=false;nextIdx=0;resets++;flash('Wrong spot!');
   let sub='';if(!armed&&Math.random()<S.backfireChance){armed=true;sub='Backfire armed'}
@@ -871,7 +874,7 @@ function buildBoard(nl){
   sh.slice(ng+ns,ng+ns+Math.round(pins.length*0.25)).forEach(p=>p.t='grey');
   return{L,RO,sep,sepTop,top,base,ah,arch,archY,walls,lw,dividers,flips,fl:flips[0],bumpers,diamonds,pins,rails,slings,plX:(sep+RO)/2,plTop:g.floor-54,id:Math.random()};
 }
-function openPeg(mod){
+function openPeg(mod){setTimeout(()=>tip('fire'),300);
   mode='peg';$('win').classList.remove('show');$('potui').classList.remove('show');document.querySelector('.hud').style.display='none';$('help').style.opacity=0;
   const n=Math.max(2,Math.min(5,S.players|0)),slots=[];for(let i=1;i<n;i++)slots.push(i);
   if(armed)slots.push(0);shuffle(slots);
@@ -1168,7 +1171,7 @@ function hudScore(){
 function goPot(){
   mode='pot';potRun=null;
   for(const id of ['win','pegui','drawer'])$(id).classList.remove('show','open');
-  document.querySelector('.hud').style.display='none';$('help').style.opacity=0;$('potui').classList.add('show');
+  document.querySelector('.hud').style.display='none';$('help').style.opacity=0;$('potui').classList.add('show');tip('pot');
   if(ONLINE)netRefresh().catch(()=>{});
 }
 function toast(title,body,force){if(!force&&mode==='pot'&&$('potui').classList.contains('show')){pot.news.push({t:title,b:body,age:0});if(pot.news.length>3)pot.news.shift();return}const t=$('toast');t.innerHTML='<b>'+title+'</b>'+body;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),3200)}
@@ -1278,7 +1281,7 @@ async function iconCollected(n,v,triple){
 /* ---------- slot machine ---------- */
 const slotState={spins:0,busy:false,total:0};
 function openSlot(spins){
-  slotState.spins=spins;slotState.total=0;
+  slotState.spins=spins;slotState.total=0;tip('slot');
   const ui=$('slotui');if(!ui.classList.contains('show')){ui.classList.add('show');popSound();navigator.vibrate&&navigator.vibrate([60,40,60,40,160]);
     for(let k=0;k<3;k++)$('reel'+k).src='sprites/icon_'+['seven','seven','seven'][k]+'.png';$('slotWin').textContent='JACKPOT CHANCE!';}
   renderSlot();
@@ -1375,7 +1378,7 @@ function potStep(dt){
     if(d.y<surf)return true;
     // slide to the nearest spot where it doesn't overlap another icon (so three of a kind are always tappable)
     {const clear=x=>pot.icons.every(o=>Math.abs(o.x-x)>=(o.size+d.size)*0.5);if(!clear(d.x))for(let k=1;k<=24;k++){const x=d.x+(k%2?1:-1)*Math.ceil(k/2)*10;if(x>W*0.08&&x<W-78&&clear(x)){d.x=x;break}}}
-    d.y=surf;d.rot=(Math.random()-.5)*0.6;pot.icons.push(d);if(pot.icons.length>ICON_MAX+2)pot.icons.shift();
+    d.y=surf;d.rot=(Math.random()-.5)*0.6;pot.icons.push(d);if(mode==='pot')tip('icons');if(pot.icons.length>ICON_MAX+2)pot.icons.shift();
     pot.tw.push({x:d.x,y:d.y-d.size*0.4,age:0,big:true});return false});
   // banked coins dribble off the front lip now and then
   pot.dribT-=dt;
@@ -1722,7 +1725,7 @@ function heatStrike(h,cool,rang){
   // ringing the bell: the puck flies all the way up, then drops back to zero
   const top=rang?HEAT.tilt+0.2:Math.min(HEAT.tilt-0.05,heatNow()+0.35);HEAT.vel=Math.sqrt(2*6*Math.max(0.05,top-before));HEAT.ding=false;
   const now=heatNow();
-  if(!rang&&now>=HEAT.seat&&HEAT.was<HEAT.seat&&!heatTilted())pot.news.push({t:'HOT SEAT',b:'Wild orbs lean your way. Cool off a bit.',age:0});
+  if(!rang&&now>=HEAT.seat&&HEAT.was<HEAT.seat&&!heatTilted()){pot.news.push({t:'HOT SEAT',b:'Wild orbs lean your way. Cool off a bit.',age:0});tip('heat')}
   HEAT.was=now;
 }
 function heatResponse(r){
@@ -1913,6 +1916,7 @@ function backPush() { if (BACK.armed) return; try { history.pushState({ spamly: 
 document.addEventListener('pointerdown', backPush, true);
 function onBack() {
   const shut = id => { if ($(id).classList.contains('show')) { $(id).classList.remove('show'); return true; } return false; };
+  if ($('tipui').classList.contains('show')) { tipClose(); return true; }
   for (const id of ['howui', 'notifui', 'resultsui']) if (shut(id)) return true;
   for (const id of ['labpanel', 'drawer']) if ($(id).classList.contains('open')) { $(id).classList.remove('open'); return true; }
   if ($('slotui').classList.contains('show')) { if (!$('slotDone').hidden) $('slotDone').click(); else flash('Spin your spins first', 1600); return true; }
@@ -1925,23 +1929,35 @@ function onBack() {
 }
 addEventListener('popstate', () => { BACK.armed = false; if (onBack()) backPush(); });
 /* ---------- title screen and how to play ---------- */
-const HOW=[
-  ['sprites/coin0.png','Cash in','Your pot fills with coins all the time, with <b>no limit</b>. Tap <b>Cash in</b> to bank it. Everyone else gets hit by a gust the same size as your cash-in.'],
-  ['icon-192.png','Don’t get caught','Orbs land on players. Cash in while one is waiting for you and you’re <b>caught</b>: half your pot goes and you play the ball game.'],
-  ['sprites/neon_star.png','The ball game','Tap and swipe the orb to hit its chips <b>in order</b>. Be quick: the longer you take, the more drains away.'],
-  ['sprites/neon_arrow.png','Fire back','Win the ball game and you get to fire. <b>Pull the plunger</b>, tap to flip, and land it on someone’s face. Gold pegs pay, grey pegs cost.'],
-  ['sprites/icon_seven.png','Icons and slots','Tap icons as they drop for small bonuses. <b>Three in a row</b> pays big, slots pop up now and then, and three shields give you a <b>shield</b> that saves your pot once.'],
-  ['sprites/hs_bell.png','Keep your cool','Cash in too fast and the striker climbs. The <b>hot seat</b> draws orbs, and ringing the bell <b>tilts</b> your machine. Cool off and you can scoop the <b>house tray</b>.'],
-  ['sprites/neon_horseshoe.png','Truces','When a truce starts, hold your nerve. Cash in before the meter reaches the target and it costs you. After it, the <b>first to cash in wins</b> the lot.']];
-function howOpen(){
-  $('howCards').innerHTML=HOW.map(([img,t,b])=>'<div class="hc"><img alt="" src="'+img+'"><h2>'+t+'</h2><p>'+b+'</p></div>').join('');
-  $('howDots').innerHTML=HOW.map((_,i)=>'<i'+(i?'':' class="on"')+'></i>').join('');
-  $('howCards').scrollLeft=0;$('howNext').textContent='Next';$('howui').classList.add('show');
+/* ---------- tips: one card the first time each part of the game turns up ---------- */
+const TIPS={
+  pot:['sprites/coin0.png','Your pot','Coins pile up here all the time, with <b>no limit</b>. Tap <b>Cash in</b> to bank them. Everyone else gets hit by a gust the same size as your cash-in.'],
+  caught:['icon-192.png','Don’t get caught','Banked! Now the catch: orbs get sent to players. Cash in while one is waiting for you and you’re <b>caught</b>: half your pot goes and you play the ball game.'],
+  ball:['sprites/neon_star.png','The ball game','Spin the orb with a swipe and tap its chips <b>in number order</b>. Be quick: the longer you take, the more of your pot drains away.'],
+  fire:['sprites/neon_arrow.png','Fire back','Your turn. <b>Pull the plunger</b> to launch, tap either side to flip, and land your orb on someone’s face. Gold pegs pay, grey pegs cost.'],
+  icons:['sprites/icon_seven.png','Icons','Icons drop in with the coins. Tap them for a small bonus. <b>Three the same in a row</b> pays big. Leave them too long and they fizzle out.'],
+  slot:['sprites/icon_shield.png','Free spins','Spin away. Line up <b>three shields</b> and you get a shield that saves your pot from the next hit.'],
+  heat:['sprites/hs_bell.png','Hot seat!','You’re cashing in fast, so the striker is climbing. In the <b>hot seat</b> orbs lean your way, and ringing the bell <b>tilts</b> you. Cool off and you can scoop the <b>house tray</b>.'],
+  truce:['sprites/neon_horseshoe.png','Truce!','Hold your nerve. Cash in before the meter reaches the target and it costs you. Once it’s full, the <b>first to cash in wins</b> the lot.']};
+const TIP={q:[],open:null};
+function tipSeen(){try{return JSON.parse(localStorage.getItem('orbTips')||'{}')}catch(e){return {}}}
+// icons, heat and the after-cash-in tip come up again later, so they wait if another card has just been shown
+const TIP_PATIENT={icons:1,heat:1,caught:1};
+function tip(k,onClose){
+  if(!TIPS[k]||tipSeen()[k]||TIP.open===k||TIP.q.some(t=>t.k===k))return;
+  if(TIP_PATIENT[k]&&(TIP.open||Date.now()-(TIP.last||0)<20000))return;
+  for(const id of ['titleui','howui'])if($(id).classList.contains('show'))return;   // not seen yet: it will come up again
+  TIP.q.push({k,onClose});if(!TIP.open)tipNext();
 }
-function howIndex(){const c=$('howCards'),w=c.firstChild?c.firstChild.getBoundingClientRect().width+14:1;return Math.round(c.scrollLeft/w)}
-$('howCards').addEventListener('scroll',()=>{const i=howIndex();[...$('howDots').children].forEach((d,k)=>d.classList.toggle('on',k===i));$('howNext').textContent=i>=HOW.length-1?'Let’s play':'Next'},{passive:true});
-$('howNext').onclick=()=>{const i=howIndex();if(i>=HOW.length-1){$('howui').classList.remove('show');try{localStorage.setItem('orbHowSeen','1')}catch(e){}return}
-  const c=$('howCards'),w=c.firstChild.getBoundingClientRect().width+14;c.scrollTo({left:(i+1)*w,behavior:'smooth'})};
+function tipNext(){
+  const t=TIP.q.shift();if(!t){TIP.open=null;$('tipui').classList.remove('show');return}
+  TIP.open=t.k;TIP.cb=t.onClose;const [img,h,b]=TIPS[t.k];
+  $('tipCard').innerHTML='<div class="hc"><img alt="" src="'+img+'"><h2>'+h+'</h2><p>'+b+'</p></div>';$('tipui').classList.add('show');
+  try{const v=tipSeen();v[t.k]=1;localStorage.setItem('orbTips',JSON.stringify(v))}catch(e){}
+}
+function tipClose(){const cb=TIP.cb;TIP.cb=null;TIP.last=Date.now();if(cb)cb();tipNext()}
+$('tipOk').onclick=tipClose;
+$('tipsAgain').onclick=()=>{try{localStorage.removeItem('orbTips')}catch(e){}flash('Tips will show again',1400)};
 function titleOpen(){
   const m=$('titleMarq');m.querySelectorAll('.tb').forEach(b=>b.remove());
   const n=26;for(let k=0;k<n;k++){const t=k/n,b=document.createElement('i');b.className='tb';const per=t*4,side=Math.floor(per),f=per-side;
@@ -1949,8 +1965,7 @@ function titleOpen(){
   $('tVer').textContent='Spamly Wars'+(CFG&&CFG.build?' · build '+CFG.build:'');
   $('titleui').classList.add('show');
 }
-$('tPlay').onclick=()=>{ensureAudio();musicStart();$('titleui').classList.remove('show');let seen=null;try{seen=localStorage.getItem('orbHowSeen')}catch(e){}if(!seen)howOpen()};
-$('tHow').onclick=()=>{ensureAudio();musicStart();howOpen()};
+$('tPlay').onclick=()=>{ensureAudio();musicStart();$('titleui').classList.remove('show')};
 if(!/[?&]lab\b/.test(location.search))setTimeout(titleOpen,0);
 $('slotSpin').onclick=slotSpin;$('slotDone').onclick=()=>{$('slotui').classList.remove('show','jackpot');slotState.spins=0;for(const ic of pot.icons.splice(0))popIcon(ic);pot.iconT=Math.max(pot.iconT,4)};
 $('cashin').onclick=cashIn;$('windbtn').onclick=windAway;
@@ -2156,7 +2171,7 @@ async function cashInOnline() {
     }, r.resumed ? 900 : 1900);
   } else {
     const amt = Number(r.amount);
-    pot.bank = Number(r.banked); pot.pend = 0; potClear('bank'); popSound(); jingle(); pot.busy = false;
+    pot.bank = Number(r.banked); pot.pend = 0; potClear('bank'); popSound(); jingle(); pot.busy = false; setTimeout(() => tip('caught'), 1600);
     navigator.vibrate && navigator.vibrate([30, 30, 30, 30, 120]);
     vegFx(Number(r.spill) ? 'lose' : 'win'); pops.push(bankPop(amt, Number(r.spill) || 0, Number(r.scoop) || 0));
   }
@@ -2214,6 +2229,7 @@ function renderTruce() {
   const tr = ONLINE && ONLINE.group && ONLINE.group.started && !ONLINE.group.ended ? ONLINE.group.truce : null;
   $('trucebar').hidden = !tr;
   if (!tr) { if (!cashInOnline.sure) { $('cashin').classList.remove('danger', 'go'); $('cashin').textContent = 'Cash in'; } return; }
+  if (mode === 'pot') tip('truce');
   const v = Math.floor(truceValue()), open = v >= tr;
   const txt = open ? 'GO! First to cash in wins ' + fmtN(v) : 'TRUCE · hold… ' + fmtN(v) + ' / ' + fmtN(tr);
   if ($('trucebar').textContent !== txt) $('trucebar').textContent = txt;
@@ -2235,7 +2251,7 @@ function endWatch() {
     potRun = null; pot.busy = false;
     for (const id of ['win', 'pegui']) $(id).classList.remove('show');
     $('drawer').classList.remove('open');
-    mode = 'pot'; document.querySelector('.hud').style.display = 'none'; $('potui').classList.add('show');
+    mode = 'pot'; document.querySelector('.hud').style.display = 'none'; $('potui').classList.add('show'); tip('pot');
     $('fireBtn').hidden = true; $('trucebar').hidden = true; renderTruce();
     showResultsWhenReady(0);
   }
@@ -2332,7 +2348,7 @@ function renderLobby() {
   $('lgStart').hidden = !(admin && ONLINE.members.length >= 2);
   // the first time someone reaches a lobby, explain notifications before the phone asks
   let asked = '1'; try { asked = localStorage.getItem('orbNotifAsked'); } catch (e) {}
-  if (!asked && 'Notification' in window && Notification.permission === 'default' && !$('titleui').classList.contains('show') && !$('howui').classList.contains('show')) notifAsk();
+  if (!asked && 'Notification' in window && Notification.permission === 'default' && !$('titleui').classList.contains('show') && !$('howui').classList.contains('show') && !$('tipui').classList.contains('show')) notifAsk();
 }
 $('lgDur').addEventListener('click', async e => {
   const m = e.target.dataset && e.target.dataset.m; if (!m || !ONLINE.group.is_admin) return;
@@ -2768,7 +2784,7 @@ function labClient() {
 /* ----- lab panel: jump anywhere, step through with Next, change every variable ----- */
 const labMods = new Set();
 function labEnsureStarted() { if (!LAB.g.started_at) labStart(); }
-function labCloseAll() { { const me = LAB.players && LAB.players.find(p => p.id === 'me'); if (me) { me.slot = 0; me.can_fire = false; } } $('slotui').classList.remove('show', 'jackpot'); slotState.spins = 0; for (const d of LAB.duels) if (d.status === 'pending' || d.status === 'armed') { d.status = 'void'; d.finished = labNow() - 20000; } for (const id of ['win', 'pegui', 'resultsui', 'lobbyui']) $(id).classList.remove('show'); for (const id of ['drawer', 'labpanel']) $(id).classList.remove('open'); if (ONLINE) { ONLINE.duel = null; } $('duelui').classList.remove('show', 'draw'); for (const id of ['titleui', 'howui']) $(id).classList.remove('show'); }
+function labCloseAll() { { const me = LAB.players && LAB.players.find(p => p.id === 'me'); if (me) { me.slot = 0; me.can_fire = false; } } $('slotui').classList.remove('show', 'jackpot'); slotState.spins = 0; for (const d of LAB.duels) if (d.status === 'pending' || d.status === 'armed') { d.status = 'void'; d.finished = labNow() - 20000; } for (const id of ['win', 'pegui', 'resultsui', 'lobbyui']) $(id).classList.remove('show'); for (const id of ['drawer', 'labpanel']) $(id).classList.remove('open'); if (ONLINE) { ONLINE.duel = null; } $('duelui').classList.remove('show', 'draw'); for (const id of ['titleui', 'howui', 'tipui']) $(id).classList.remove('show'); TIP.q = []; TIP.open = null; }
 async function labGoPot() { labCloseAll(); ONLINE.endShown = false; await netRefresh(); goPot(); }
 function labMyBall(mod, status) {
   const me = labP('me'); LAB.balls.filter(b => b.target === 'me' && (b.status === 'waiting' || b.status === 'playing')).forEach(b => b.status = 'solved');
@@ -2797,7 +2813,7 @@ const LABJUMPS = [
   ['Get tilted', async () => { labEnsureStarted(); LAB.balls.filter(b => b.target === 'me' && b.status === 'waiting').forEach(b => b.status = 'solved'); const me = labP('me'); me.base = Math.max(me.base, LAB.g.cap * 0.5); me.since = labNow(); me.heat = labBell() - 0.6; me.heatAt = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 500); }],
   ['Scoop the house tray', async () => { labEnsureStarted(); LAB.balls.filter(b => b.target === 'me' && b.status === 'waiting').forEach(b => b.status = 'solved'); const me = labP('me'); LAB.g.house_tray = 240; me.heat = 0; me.base = Math.max(me.base, LAB.g.cap * 0.3); me.since = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 1200); }],
   ['Title screen', async () => { labCloseAll(); titleOpen(); }],
-  ['How to play', async () => { labCloseAll(); howOpen(); }],
+  ['Reset tips', async () => { try { localStorage.removeItem('orbTips'); } catch (e) {} flash('Tips will show again', 1400); }],
   ['Final countdown', async () => { labEnsureStarted(); LAB.g.deadline = labNow() + 65000; await labGoPot(); }],
   ['Results', async () => { labEnsureStarted(); LAB.players.forEach((p, i) => { if (p.id !== 'me' && !p.banked) p.banked = 300 + Math.round(Math.random() * 1500); }); LAB.g.deadline = labNow() - 1000; labCloseAll(); ONLINE.endShown = false; await netRefresh(); }],
 ];
