@@ -2303,7 +2303,7 @@ function renderTruce() {
   $('trucebar').classList.toggle('go', open);
   if (!cashInOnline.sure) {
     $('cashin').classList.toggle('danger', !open); $('cashin').classList.toggle('go', open);
-    const label = open ? 'Cash in +' + v : 'Cash in';
+    const label = open ? 'Cash in +' + fmtN(v) : 'Cash in';
     if ($('cashin').textContent !== label) $('cashin').textContent = label;
   }
 }
