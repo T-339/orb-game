@@ -488,9 +488,10 @@ begin
     tv := least(g.truce_target * 3, coalesce(g.truce_rate, 0) * extract(epoch from now() - g.truce_at));
     update public.groups set truce_target = null, truce_at = null, truce_rate = null where id = g.id;
     if tv < g.truce_target then
-      update public.players set banked = greatest(0, banked - g.truce_target) where id = p.id;
+      -- docked the target, but never more than a quarter of what you've banked
+      broke := round(least(g.truce_target, p.banked * 0.25));
+      update public.players set banked = greatest(0, banked - broke) where id = p.id;
       insert into public.events(group_id, kind, actor) values (g.id, 'truce_broken', p.id);
-      broke := round(g.truce_target);
     else
       update public.players set banked = banked + round(tv) where id = p.id;
       insert into public.events(group_id, kind, actor) values (g.id, 'truce_over', p.id);

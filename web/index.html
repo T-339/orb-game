@@ -608,6 +608,61 @@ function newsDraw(){
     if(n.b){fit('600 #px Rubik,sans-serif',14,n.b,w-24);ctx.fillStyle='#ddb8ff';ctx.fillText(n.b,cx,y+43)}
     ctx.restore()});
 }
+/* ---------- icon physics ----------
+   Icons are discs with mass (by size) on the coin pile's surface: gravity pulls them down the slope, they bounce a
+   little when they land, roll (spinning with their speed), knock into each other by momentum, and settle once the
+   slope is gentle enough for friction to hold them. If the pile underneath shrinks, they fall with it. */
+let PGEO=null;
+function pileSurf(x){
+  const G=PGEO||(PGEO=potGeo());const f=x/G.cw-0.5,c=Math.floor(f),t=f-c,hc=i=>pot.h[Math.max(0,Math.min(G.n-1,i))]|0;
+  // smoothed over neighbouring columns so the slope is a slope, not stairs
+  const sm=i=>(hc(i-1)+2*hc(i)+hc(i+1))/4;
+  return G.ground-(sm(c)*(1-t)+sm(c+1)*t)*G.ch;
+}
+function iconPhys(dt){
+  const ics=pot.icons.filter(i=>i.fade==null);if(!ics.length)return;
+  const GR=900,steps=3,h=dt/steps,x0=W*0.06,x1=W-78;
+  for(let st=0;st<steps;st++){
+    for(const a of ics){
+      if(a.vx==null){a.vx=0;a.vy=0;a.vr=0}
+      const r=a.size*0.3,s0=pileSurf(a.x)-r,sl=(pileSurf(a.x+5)-pileSurf(a.x-5))/10;   // slope: + means the surface drops to the right
+      const onGround=a.y>=s0-0.5;
+      // asleep: stays put while something holds it up (the pile, or an icon underneath); wakes if that goes away
+      if(a.rest){const down=sl>0?1:-1,touch=o=>o!==a&&Math.hypot(o.x-a.x,o.y-a.y)<(o.size+a.size)*0.47,
+          held=onGround&&(Math.abs(sl)<=0.62||(down>0?a.x>=x1-1:a.x<=x0+1)||ics.some(o=>touch(o)&&(o.x-a.x)*down>0)),
+          perched=ics.some(o=>touch(o)&&o.y>a.y);
+        if(held||perched){if(held)a.y=s0;a.rot+=(Math.round(a.rot/6.2832)*6.2832+(a.tilt||0)-a.rot)*Math.min(1,h*6);continue}a.rest=0}
+      a.sleepT=a.sleepT||0;
+      a.rest=0;a.vy+=GR*h;a.x+=a.vx*h;a.y+=a.vy*h;
+      if(a.x<x0){a.x=x0;a.vx=Math.abs(a.vx)>40?Math.abs(a.vx)*0.4:0}else if(a.x>x1){a.x=x1;a.vx=Math.abs(a.vx)>40?-Math.abs(a.vx)*0.4:0}
+      const s=pileSurf(a.x)-r;
+      if(a.y>=s){
+        a.y=s;const d=(pileSurf(a.x+5)-pileSurf(a.x-5))/10,L=Math.hypot(d,1),nx=d/L,ny=-1/L;   // surface normal, pointing up
+        const vn=a.vx*nx+a.vy*ny;
+        if(vn<0){const e=vn<-160?0.35:0;a.vx-=(1+e)*vn*nx;a.vy-=(1+e)*vn*ny}                 // bounce (only off a real impact)
+        // friction along the slope: it slows a rolling icon, and holds a slow one still unless the slope is too steep
+        const tx=-ny,ty=nx,vt=a.vx*tx+a.vy*ty,fr=0.45*GR*(1/L)*h;let vt2;
+        if(Math.abs(vt)<=fr&&Math.abs(d)<=0.62)vt2=0;else vt2=vt-Math.sign(vt)*Math.min(Math.abs(vt),fr);
+        a.vx+=(vt2-vt)*tx;a.vy+=(vt2-vt)*ty;a.vr=vt2/Math.max(8,r);
+        if(vt2===0&&Math.abs(a.vx)+Math.abs(a.vy)<30){a.vx=0;a.vy=0;a.vr=0;a.rest=1;a.tilt=(Math.random()-.5)*0.4}
+      }
+      a.rot+=(a.vr||0)*h;
+      // barely moving for half a second (wedged against a wall or perched on another icon): go to sleep
+      if(Math.abs(a.vx)+Math.abs(a.vy)<45)a.sleepT+=h;else a.sleepT=0;
+      if(a.sleepT>0.5){a.vx=0;a.vy=0;a.vr=0;a.rest=1;a.sleepT=0;a.tilt=(Math.random()-.5)*0.4}
+    }
+    // icon on icon: equal-and-opposite impulses weighted by mass (size squared)
+    for(let i=0;i<ics.length;i++)for(let j=i+1;j<ics.length;j++){
+      const a=ics[i],b=ics[j],dx=b.x-a.x,dy=b.y-a.y,R=(a.size+b.size)*0.42,d2=dx*dx+dy*dy;if(d2>=R*R||d2<1e-6)continue;
+      const d=Math.sqrt(d2),nx=dx/d,ny=dy/d,ma=a.size*a.size,mb=b.size*b.size,pen=R-d;
+      a.x-=nx*pen*mb/(ma+mb);a.y-=ny*pen*mb/(ma+mb);b.x+=nx*pen*ma/(ma+mb);b.y+=ny*pen*ma/(ma+mb);
+      const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
+      if(rv<0){const jj=-(1+0.45)*rv/(1/ma+1/mb);a.vx-=jj*nx/ma;a.vy-=jj*ny/ma;b.vx+=jj*nx/mb;b.vy+=jj*ny/mb;
+        if(rv<-60){a.rest=0;b.rest=0;a.vr+=(Math.random()-.5)*4;b.vr+=(Math.random()-.5)*4}}
+      a.rest=a.rest&&Math.abs(a.vx)+Math.abs(a.vy)<5?1:0;b.rest=b.rest&&Math.abs(b.vx)+Math.abs(b.vy)<5?1:0;
+    }
+  }
+}
 function drawFx(){
   newsDraw();
   for(const p of parts){ctx.save();ctx.globalAlpha=Math.min(1,(p.life-p.age)*2);ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.fillStyle=p.c;ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);ctx.restore()}
@@ -1390,7 +1445,7 @@ function cashIn(){
   }
 }
 function potStep(dt){
-  const G=potGeo(),now=performance.now()/1000;
+  const G=potGeo(),now=performance.now()/1000;PGEO=G;
   const frozen=ONLINE&&(ONLINE.inLobby||(ONLINE.group&&ONLINE.group.ended));
   if(!pot.busy&&!frozen)pot.pend=pot.pend+S.potRate*dt;
   const target=Math.floor(Math.min(pot.pend,S.potCap)/G.cv); // no limit on the pot; the pile tops out at the reference pot and spills
@@ -1410,12 +1465,11 @@ function potStep(dt){
     pot.drops.push({n,x:x0,tx,y:G.top-30,vx:(tx-x0)/t,vy:20,rot:(Math.random()-.5)*2,vr:(Math.random()-.5)*6,size:36+Math.random()*10});
   }
   for(const d of pot.drops){d.vy+=900*dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.rot+=d.vr*dt}
-  pot.drops=pot.drops.filter(d=>{const col=Math.max(0,Math.min(G.n-1,Math.floor(d.x/G.cw))),surf=G.ground-(pot.h[col]|0)*G.ch-d.size*0.3;
-    if(d.y<surf)return true;
-    // slide to the nearest spot where it doesn't overlap another icon (so three of a kind are always tappable)
-    {const clear=x=>pot.icons.every(o=>Math.abs(o.x-x)>=(o.size+d.size)*0.5);if(!clear(d.x))for(let k=1;k<=24;k++){const x=d.x+(k%2?1:-1)*Math.ceil(k/2)*10;if(x>W*0.08&&x<W-78&&clear(x)){d.x=x;break}}}
-    d.y=surf;d.rot=(Math.random()-.5)*0.6;pot.icons.push(d);if(mode==='pot')tip('icons');if(pot.icons.length>ICON_MAX+2)pot.icons.shift();
+  // an icon in the air becomes a physics body the moment it touches the pile
+  pot.drops=pot.drops.filter(d=>{if(d.y<pileSurf(d.x)-d.size*0.3)return true;
+    d.vx*=0.6;d.rest=0;pot.icons.push(d);if(mode==='pot')tip('icons');if(pot.icons.length>ICON_MAX+2)pot.icons.shift();
     pot.tw.push({x:d.x,y:d.y-d.size*0.4,age:0,big:true});return false});
+  iconPhys(dt);
   // banked coins dribble off the front lip now and then
   pot.dribT-=dt;
   if(pot.bank>0&&pot.dribT<=0){pot.dribT=0.4+Math.random()*1.6;
@@ -2212,7 +2266,7 @@ async function cashInOnline() {
   if (pot.pend < 1) { flash('Nothing to cash in yet'); return; }
   const tr = ONLINE.group.truce;
   if (tr && truceValue() < tr && !cashInOnline.sure) {
-    cashInOnline.sure = true; $('cashin').classList.add('danger'); $('cashin').textContent = 'Break the truce? You lose ' + fmtN(tr);
+    cashInOnline.sure = true; $('cashin').classList.add('danger'); $('cashin').textContent = 'Break the truce? You lose ' + fmtN(Math.min(tr, pot.bank * 0.25));
     setTimeout(() => { cashInOnline.sure = false; renderTruce(); }, 3500); return;
   }
   cashInOnline.sure = false; renderTruce();
@@ -2485,6 +2539,7 @@ function cropPhoto(file) {
 }
 const CROP = { close: null, join: null };
 if (/[?&]lab/.test(location.search)) window.__crop = cropPhoto;
+if (/[?&]lab/.test(location.search)) window.__icons = () => pot.icons.map(i => ({ n: i.n, x: Math.round(i.x), y: Math.round(i.y), vx: Math.round(i.vx || 0), vy: Math.round(i.vy || 0), rest: i.rest, surf: Math.round(pileSurf(i.x) - i.size * 0.3) }));
 
 async function uploadMyPhoto(blob) {
   const { data: { user } } = await sbc.auth.getUser();
@@ -2694,7 +2749,7 @@ function labCashIn(pid) {
   if (g.truce && labNow() > g.truce_at + (g.truce / g.truce_rate + 60) * 1000) { g.truce = null; labEvent('truce_expired', null); }
   if (g.truce) {
     const tv = Math.min(g.truce * 3, g.truce_rate * (labNow() - g.truce_at) / 1000), t = g.truce; g.truce = null;
-    if (tv < t) { p.banked = Math.max(0, p.banked - t); broke = t; labEvent('truce_broken', pid); } else { won = Math.round(tv); p.banked += won; labEvent('truce_over', pid); }
+    if (tv < t) { broke = Math.round(Math.min(t, p.banked * 0.25)); p.banked = Math.max(0, p.banked - broke); labEvent('truce_broken', pid); } else { won = Math.round(tv); p.banked += won; labEvent('truce_over', pid); }
   }
   const b = LAB.balls.find(b => b.target === pid && b.status === 'waiting');
   if (b) { b.status = 'playing'; b.opened = labNow(); p.base = pend / 2; p.since = labNow(); labEvent('caught', pid);
