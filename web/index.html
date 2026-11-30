@@ -633,7 +633,7 @@ function iconPhys(dt){
           perched=ics.some(o=>touch(o)&&o.y>a.y);
         if(held||perched){if(held)a.y=s0;a.rot+=(Math.round(a.rot/6.2832)*6.2832+(a.tilt||0)-a.rot)*Math.min(1,h*6);continue}a.rest=0}
       a.sleepT=a.sleepT||0;
-      a.rest=0;a.vy+=GR*h;a.x+=a.vx*h;a.y+=a.vy*h;
+      a.rest=0;const px=a.x;a.vy+=GR*h;a.x+=a.vx*h;a.y+=a.vy*h;let ground=false;
       if(a.x<x0){a.x=x0;a.vx=Math.abs(a.vx)>40?Math.abs(a.vx)*0.4:0}else if(a.x>x1){a.x=x1;a.vx=Math.abs(a.vx)>40?-Math.abs(a.vx)*0.4:0}
       const s=pileSurf(a.x)-r;
       if(a.y>=s){
@@ -643,10 +643,13 @@ function iconPhys(dt){
         // friction along the slope: it slows a rolling icon, and holds a slow one still unless the slope is too steep
         const tx=-ny,ty=nx,vt=a.vx*tx+a.vy*ty,fr=0.45*GR*(1/L)*h;let vt2;
         if(Math.abs(vt)<=fr&&Math.abs(d)<=0.62)vt2=0;else vt2=vt-Math.sign(vt)*Math.min(Math.abs(vt),fr);
-        a.vx+=(vt2-vt)*tx;a.vy+=(vt2-vt)*ty;a.vr=vt2/Math.max(8,r);
+        a.vx+=(vt2-vt)*tx;a.vy+=(vt2-vt)*ty;ground=vt2;
         if(vt2===0&&Math.abs(a.vx)+Math.abs(a.vy)<30){a.vx=0;a.vy=0;a.vr=0;a.rest=1;a.tilt=(Math.random()-.5)*0.4}
       }
-      a.rot+=(a.vr||0)*h;
+      // spin follows how far it actually rolled (so an icon pinned against a wall or another icon doesn't keep spinning);
+      // off the pile it slows down on its own
+      if(ground!==false){const pinned=Math.abs(a.x-px)<Math.abs(ground)*h*0.5;a.vr=pinned?0:Math.max(-7,Math.min(7,ground/Math.max(10,r)))}else a.vr=(a.vr||0)*Math.exp(-4*h);
+      a.rot+=a.vr*h;
       // barely moving for half a second (wedged against a wall or perched on another icon): go to sleep
       if(Math.abs(a.vx)+Math.abs(a.vy)<45)a.sleepT+=h;else a.sleepT=0;
       if(a.sleepT>0.5){a.vx=0;a.vy=0;a.vr=0;a.rest=1;a.sleepT=0;a.tilt=(Math.random()-.5)*0.4}
@@ -658,7 +661,7 @@ function iconPhys(dt){
       a.x-=nx*pen*mb/(ma+mb);a.y-=ny*pen*mb/(ma+mb);b.x+=nx*pen*ma/(ma+mb);b.y+=ny*pen*ma/(ma+mb);
       const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
       if(rv<0){const jj=-(1+0.45)*rv/(1/ma+1/mb);a.vx-=jj*nx/ma;a.vy-=jj*ny/ma;b.vx+=jj*nx/mb;b.vy+=jj*ny/mb;
-        if(rv<-60){a.rest=0;b.rest=0;a.vr+=(Math.random()-.5)*4;b.vr+=(Math.random()-.5)*4}}
+        if(rv<-60){a.rest=0;b.rest=0;a.vr+=(Math.random()-.5)*3;b.vr+=(Math.random()-.5)*3}else{a.vr*=0.9;b.vr*=0.9}}
       a.rest=a.rest&&Math.abs(a.vx)+Math.abs(a.vy)<5?1:0;b.rest=b.rest&&Math.abs(b.vx)+Math.abs(b.vy)<5?1:0;
     }
   }
@@ -2539,7 +2542,7 @@ function cropPhoto(file) {
 }
 const CROP = { close: null, join: null };
 if (/[?&]lab/.test(location.search)) window.__crop = cropPhoto;
-if (/[?&]lab/.test(location.search)) window.__icons = () => pot.icons.map(i => ({ n: i.n, x: Math.round(i.x), y: Math.round(i.y), vx: Math.round(i.vx || 0), vy: Math.round(i.vy || 0), rest: i.rest, surf: Math.round(pileSurf(i.x) - i.size * 0.3) }));
+if (/[?&]lab/.test(location.search)) window.__icons = () => pot.icons.map(i => ({ n: i.n, x: Math.round(i.x), y: Math.round(i.y), vx: Math.round(i.vx || 0), vy: Math.round(i.vy || 0), vr: +(i.vr || 0).toFixed(2), rest: i.rest, surf: Math.round(pileSurf(i.x) - i.size * 0.3) }));
 
 async function uploadMyPhoto(blob) {
   const { data: { user } } = await sbc.auth.getUser();
