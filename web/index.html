@@ -1573,6 +1573,14 @@ function potDraw(){
      x.shadowBlur=0;x.globalAlpha=0.5;x.font='700 16px Rubik,sans-serif';x.fillText('B A N K E D',cw/2,chh*0.6-fs*0.62);
      bankImg.key=key;bankImg.w=cw;bankImg.h=chh}
    ctx.drawImage(bankImg.c,0,by-bankImg.h*0.6,bankImg.w,bankImg.h)}
+  // shields: one big, faint shield in the background with the count inside; it flares when it blocks a gust
+  {const n=myShields(),fx=Math.max(0,pot.shieldFx||0);
+   if((n>0||fx>0)&&SPR.icon_shield){const sz=Math.min(W*0.5,(G.ground-G.top)*0.5,230),sx=W/2-18,sy=G.top+(G.ground-G.top)*0.52+Math.sin(now*0.8)*3;
+     ctx.save();ctx.globalAlpha=Math.min(0.6,(n>0?0.15+Math.sin(now*1.3)*0.025:0)+fx*0.25);
+     ctx.drawImage(SPR.icon_shield,sx-sz/2,sy-sz/2,sz,sz*SPR.icon_shield.height/SPR.icon_shield.width);
+     if(n>0){ctx.globalAlpha=Math.min(0.75,0.42+fx*0.2);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='400 '+Math.round(sz*0.24)+'px Bungee,Rubik,sans-serif';
+       ctx.lineJoin='round';ctx.lineWidth=6;ctx.strokeStyle='#0d1a2a';ctx.strokeText('×'+n,sx,sy+sz*0.04);ctx.fillStyle='#dff0ff';ctx.fillText('×'+n,sx,sy+sz*0.04)}
+     ctx.restore()}}
   // warm glow behind the pile
   let mh=0;for(let i=0;i<G.n;i++)mh=Math.max(mh,pot.h[i]|0);const pileH=mh*G.ch;
   const gl=ctx.createRadialGradient(W/2,G.ground,10,W/2,G.ground,Math.max(90,pileH*1.7+70));gl.addColorStop(0,'#ffd16666');gl.addColorStop(1,'#ffd16600');
@@ -1622,12 +1630,6 @@ function potDraw(){
   ctx.fillStyle=lip;ctx.fillRect(0,G.lip,W,46);
   // (banked is drawn big in the background)
   vegDrawFrame();
-  // shield badge: top-left of the playfield, bobbing gently; the count shows if you hold more than one
-  {const n=myShields();if(n>0&&SPR.icon_shield){const V=vegGeo(),sx=V.P+36,sy=V.pf.y+104+Math.sin(now*1.6)*3,sz=56;
-    const gl=ctx.createRadialGradient(sx,sy,4,sx,sy,sz*0.9);gl.addColorStop(0,'#bfe6ff55');gl.addColorStop(1,'#bfe6ff00');ctx.fillStyle=gl;ctx.fillRect(sx-sz,sy-sz,sz*2,sz*2);
-    drawIcon('shield',sx,sy,sz,Math.sin(now*0.9)*0.06);
-    ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 12px Rubik,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#12061a';
-    const lab=n>1?'SHIELD ×'+n:'SHIELD';ctx.strokeText(lab,sx,sy+sz*0.62);ctx.fillStyle='#e6f2ff';ctx.fillText(lab,sx,sy+sz*0.62)}}
   heatOverlay();strikerDraw();trayDraw();
   // coins in flight: spilling off the lip, blown away, or scattered
   for(const f of pot.flying){if(f.delay&&f.age<f.delay)continue;
