@@ -1392,6 +1392,11 @@ function potTap(x,y){
   const now=performance.now();if(now-lastIconTap<600)return;lastIconTap=now;
   const d=from.splice(i,1)[0],v=ICONVAL[d.n]||10;
   popIcon(d);
+  if(d.n==='bullet'){try{localStorage.setItem('orbBullet','1')}catch(e){}
+    ensureAudio();clang();fanfare();shake=0.4;navigator.vibrate&&navigator.vibrate([60,40,60,40,200]);
+    pops.push({t:'-1000',col:'#e8f0fa',c:'SILVER BULLET!',sub:'Daisy loses 1000 pts',age:0});
+    for(let k=0;k<40;k++)pot.tw.push({x:d.x+(Math.random()-.5)*120,y:d.y+(Math.random()-.5)*120,age:-Math.random()*0.6,big:true});
+    return}
   iconRun.n=iconRun.k===d.n?iconRun.n+1:1;iconRun.k=d.n;
   const triple=iconRun.n>=3;if(triple){iconRun.k=null;iconRun.n=0}
   pot.flo.push({x:d.x,y:d.y-10,t:'+'+v,age:0,big:v>=60});
@@ -1498,13 +1503,13 @@ function potStep(dt){
   if(pot.iconT<=0&&!pot.busy&&!frozen&&pot.coins.length>8&&!$('slotui').classList.contains('show')){
     pot.iconT=2.5+Math.random()*3.5;
     // aim for the emptiest part of the pile: try a dozen spots and keep the one furthest from the other icons
-    const n=ICONS[Math.floor(Math.random()*ICONS.length)],others=pot.icons.concat(pot.drops).map(d=>d.tx!=null?d.tx:d.x);
+    const n=BULLET.ok()&&!BULLET.here()&&Math.random()<0.25?'bullet':ICONS[Math.floor(Math.random()*ICONS.length)],others=pot.icons.concat(pot.drops).map(d=>d.tx!=null?d.tx:d.x);
     let cols=[];for(let c=0;c<G.n;c++)if((pot.h[c]|0)>=2)cols.push(c);if(cols.length<3)cols=[...Array(G.n).keys()].filter(c=>c>G.n*0.15&&c<G.n*0.85);
     let tx=W/2,best=-1;for(let k=0;k<12;k++){const c=cols[Math.floor(Math.random()*cols.length)],x=Math.max(W*0.1,Math.min(W-78,(c+.5)*G.cw)),d=others.length?Math.min(...others.map(o=>Math.abs(o-x))):W;if(d>best){best=d;tx=x}}
     const side=tx<W/2?0.12:0.88,x0=W*side,surf=G.ground-(pot.h[Math.max(0,Math.min(G.n-1,Math.floor(tx/G.cw)))]|0)*G.ch,t=Math.sqrt(2*Math.max(60,surf-(G.top-30))/900);
     // at most 7 icons: the oldest (already pulsing blue) dissolves while the new one is in the air
     {const live=pot.icons.filter(i=>i.fade==null);if(live.length+pot.drops.length>=ICON_MAX&&live.length){live[0].fade=0;zap(live[0])}}
-    pot.drops.push({n,x:x0,tx,y:G.top-30,vx:(tx-x0)/t,vy:20,rot:(Math.random()-.5)*2,vr:(Math.random()-.5)*6,size:36+Math.random()*10});
+    pot.drops.push({n,x:x0,tx,y:G.top-30,vx:(tx-x0)/t,vy:20,rot:(Math.random()-.5)*2,vr:(Math.random()-.5)*6,size:n==='bullet'?54:36+Math.random()*10});
   }
   for(const d of pot.drops){d.vy+=900*dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.rot+=d.vr*dt}
   // an icon in the air becomes a physics body the moment it touches the pile
@@ -1546,6 +1551,23 @@ function drawCoinS(x,y,w,tilt,s,fr){
   if(im){if(fr!=null)ctx.drawImage(im,x-w*1.25,y-w*1.25,w*2.5,w*2.5);else{const h=w*2.5*tilt;ctx.drawImage(im,x-w*1.25,y-h/2,w*2.5,h)}return}
   drawCoin(x,y,w,w*tilt,s,fr==null?1:Math.cos(fr/8*Math.PI*2));
 }
+/* One-off for Becky, this game only: the "Daisy silver bullet" icon. Tapping it just shows that Daisy loses 1000;
+   nothing is sent to the server and nobody's score changes. */
+const BULLET={
+  ok(){try{const g=ONLINE&&ONLINE.group,me=ONLINE&&ONLINE.me;return !!(g&&me&&/becky/i.test(me.name||'')&&g.deadline&&new Date(g.deadline)<new Date('2026-12-01T12:00:00Z')&&!localStorage.getItem('orbBullet'))}catch(e){return false}},
+  here(){return pot.icons.concat(pot.drops).some(d=>d.n==='bullet')}
+};
+{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.translate(64,64);x.rotate(-0.6);
+  // casing
+  let g=x.createLinearGradient(0,-17,0,17);g.addColorStop(0,'#7c8794');g.addColorStop(0.35,'#f4f8ff');g.addColorStop(0.6,'#aab6c4');g.addColorStop(1,'#4a5462');
+  x.fillStyle=g;x.beginPath();x.roundRect(-46,-17,58,34,4);x.fill();x.fillStyle='#5b6573';x.fillRect(-46,-19,7,38);
+  // tip
+  g=x.createLinearGradient(0,-17,0,17);g.addColorStop(0,'#9aa6b4');g.addColorStop(0.3,'#ffffff');g.addColorStop(0.65,'#c3cdd8');g.addColorStop(1,'#5d6876');
+  x.fillStyle=g;x.beginPath();x.moveTo(12,-17);x.bezierCurveTo(36,-16,52,-6,56,0);x.bezierCurveTo(52,6,36,16,12,17);x.closePath();x.fill();
+  x.strokeStyle='#2a3038';x.lineWidth=2;x.beginPath();x.moveTo(12,-17);x.lineTo(12,17);x.stroke();
+  x.fillStyle='#2a3340';x.font='800 13px Rubik,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('DAISY',-17,1);
+  x.rotate(0.6);x.fillStyle='#ffffff';for(const [sx,sy,r] of [[-30,-36,5],[36,-30,3.5],[30,40,4]]){x.beginPath();for(let k=0;k<8;k++){const a=k*Math.PI/4,rr=k%2?r*0.3:r*1.6;x.lineTo(sx+Math.cos(a)*rr,sy+Math.sin(a)*rr)}x.fill()}
+  SPR.icon_bullet=c;}
 function drawIcon(n,x,y,size,rot){
   const im=SPR['icon_'+n];ctx.save();ctx.translate(x,y);ctx.rotate(rot||0);
   if(im){ctx.drawImage(im,-size/2,-size/2,size,size)}
