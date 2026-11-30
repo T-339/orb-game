@@ -2212,7 +2212,7 @@ async function cashInOnline() {
   if (pot.pend < 1) { flash('Nothing to cash in yet'); return; }
   const tr = ONLINE.group.truce;
   if (tr && truceValue() < tr && !cashInOnline.sure) {
-    cashInOnline.sure = true; $('cashin').classList.add('danger'); $('cashin').textContent = 'Break the truce? You lose ' + tr;
+    cashInOnline.sure = true; $('cashin').classList.add('danger'); $('cashin').textContent = 'Break the truce? You lose ' + fmtN(tr);
     setTimeout(() => { cashInOnline.sure = false; renderTruce(); }, 3500); return;
   }
   cashInOnline.sure = false; renderTruce();
