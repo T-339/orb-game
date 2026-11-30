@@ -606,25 +606,21 @@ begin
     select * into t from public.players where id = tid and group_id = g.id;
     if not found then continue; end if;
     redirected := false; why := null;
-    -- someone is always left without an orb: at most players - 1 in play (wild orbs stop at half), past that it fizzles
-    if not duel and (select count(*) from public.balls where group_id = g.id and status in ('waiting','playing')) >= greatest(1, n - 1) then
-      out := out || json_build_object('target', t.id, 'target_name', t.name, 'asked', tid, 'fizzled', true, 'why', 'full');
+    -- Hidden limits: at most two orbs in play (or half the players, if that's fewer), one per player, and none for
+    -- anyone immune or catching their breath after a ball game. A shot that breaks a rule is quietly not delivered:
+    -- the shooter sees the usual result and nobody is told.
+    if not duel and ((select count(*) from public.balls where group_id = g.id and status in ('waiting','playing')) >= least(2, ceil(n / 2.0))
+        or (t.id <> p.id and (coalesce(t.immune_until > now(), false)
+          or exists(select 1 from public.balls where target = t.id and status in ('waiting','playing'))))) then
+      out := out || json_build_object('target', t.id, 'target_name', t.name, 'redirected', false, 'asked', tid);
       continue;
     end if;
-    -- one orb per player, and no orbs for anyone immune or catching their breath after a ball game:
-    -- the orb bounces to someone free, or fizzles if nobody is
-    if t.id <> p.id and (t.immune_until > now()
-        or (not duel and exists(select 1 from public.balls where target = t.id and status in ('waiting','playing')))) then
-      why := case when t.immune_until > now() then 'immune' else 'busy' end;
-      select id into alt from public.players o
-       where o.group_id = g.id and o.id <> p.id and o.id <> t.id and (o.immune_until is null or o.immune_until <= now())
-         and not exists(select 1 from public.balls where target = o.id and status in ('waiting','playing'))
+    -- a Quickdraw at someone immune goes to someone else
+    if duel and t.id <> p.id and t.immune_until > now() then
+      select id into alt from public.players
+       where group_id = g.id and id <> p.id and id <> t.id and (immune_until is null or immune_until <= now())
        order by random() limit 1;
-      if alt is null then
-        out := out || json_build_object('target', t.id, 'target_name', t.name, 'asked', tid, 'fizzled', true, 'why', why);
-        continue;
-      end if;
-      select * into t from public.players where id = alt; redirected := true;
+      if alt is not null then select * into t from public.players where id = alt; redirected := true; end if;
     end if;
     if p_mod = 'quickdraw' and t.id <> p.id then
       insert into public.duels(group_id, challenger, target, prize)
@@ -727,10 +723,11 @@ begin
       insert into public.events(group_id, kind) values (g.id, 'truce');
     end if;
 
-    -- wild orbs: keep about half the players with a ball in play, one new drop per wild_hours at most
+    -- wild orbs: top up to one less than the orb limit (always at least one), leaving room for players' shots;
+    -- one new drop per wild_hours at most
     if (select count(*) from public.players where group_id = g.id) >= 2
        and (select count(*) from public.balls where group_id = g.id and status in ('waiting','playing'))
-           < ceil((select count(*) from public.players where group_id = g.id) / 2.0) then
+           < greatest(1, least(2, ceil((select count(*) from public.players where group_id = g.id) / 2.0)) - 1) then
       select coalesce(max(created_at), g.created_at - interval '1 day') into last_ball from public.balls where group_id = g.id and sender is null;
       if last_ball < now() - make_interval(secs => (g.wild_hours * 3600)::int) then
         select p.id into alt from public.players p where p.group_id = g.id
@@ -860,3 +857,9 @@ grant execute on function public.create_group(text, text, int), public.set_ready
 delete from public.balls b where b.status = 'waiting' and exists(
   select 1 from public.balls o where o.target = b.target and o.id <> b.id
      and (o.status = 'playing' or (o.status = 'waiting' and (o.created_at, o.id) < (b.created_at, b.id))));
+
+-- tidy up: never more than the orb limit in play (keep the oldest; a ball being played is never removed)
+delete from public.balls b where b.status = 'waiting' and (
+  select count(*) from public.balls o where o.group_id = b.group_id and o.status in ('waiting','playing')
+     and (o.status = 'playing' or (o.created_at, o.id) < (b.created_at, b.id)))
+  >= least(2, ceil((select count(*) from public.players p where p.group_id = b.group_id) / 2.0));

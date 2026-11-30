@@ -2255,18 +2255,14 @@ async function fireOnline(who) {
   $('pegui').innerHTML = '<p>Sending the orb…</p>';
   try {
     const res = await rpc('fire', { p_targets: who.map(w => memberIds[w]), p_mod: peg.mod || null, p_bonus: peg.pts || 0 });
-    const nm = x => esc((ONLINE.members.find(m => m.id === x.asked) || {}).name || 'They');
-    const because = x => x.why === 'busy' ? ' already has an orb waiting' : ' is catching their breath';
-    const lines = res.map(x => x.fizzled
-      ? (x.why === 'full' ? 'Too many orbs in play already, so <b>yours fizzled</b>' : nm(x) + because(x) + ' and nobody else is free, so <b>it fizzled</b>')
-      : x.redirected
-      ? nm(x) + because(x) + ', so it bounced to <b>' + esc(x.target_name) + '</b>'
+    const lines = res.map(x => x.redirected
+      ? esc((ONLINE.members.find(m => m.id === x.asked) || {}).name || 'They') + ' was immune, so it bounced to <b>' + esc(x.target_name) + '</b>'
       : x.duel ? 'You challenged <b>' + esc(x.target_name) + '</b> to a Quickdraw. Get ready'
       : (x.target === ONLINE.me.id ? '<b>Your own orb</b> is waiting for you' : 'The orb is waiting for <b>' + esc(x.target_name) + '</b>'));
     ONLINE.canFire = false;
     if (res.some(x => x.duel)) setTimeout(() => netRefresh().catch(() => {}), 400);
     const isDuel = res.some(x => x.duel);
-    $('pegui').innerHTML = '<p>' + lines.join('<br>') + (isDuel ? '…' : res.every(x => x.fizzled) ? '. Your peg points still count.' : (peg.mod ? ', carrying ' + esc(MODS[peg.mod].n) : '') + '. They won\'t know until they cash in.') + '</p>';
+    $('pegui').innerHTML = '<p>' + lines.join('<br>') + (isDuel ? '…' : (peg.mod ? ', carrying ' + esc(MODS[peg.mod].n) : '') + '. They won\'t know until they cash in.') + '</p>';
     setTimeout(() => { if (mode === 'peg' && peg === board) goPot(); }, isDuel ? 1500 : 3000);
   } catch (e) {
     $('pegui').innerHTML = '<p>' + esc(e.message) + '</p>';
@@ -2693,6 +2689,7 @@ function labCashIn(pid) {
   if (scoop > 0) labEvent('scoop', pid, Math.round(scoop));
   return { caught: false, amount: Math.round(pend), banked: Math.round(p.banked), broke_truce: broke, won_truce: won, heat: h1, cool_secs: labCool(), spill: Math.round(spill), scoop: Math.round(scoop), house_tray: Math.round(g.house_tray), rang, tilt_left: labTiltLeft(p) };
 }
+const labOrbCap = () => Math.min(2, Math.ceil(LAB.players.length / 2));
 function labFire(pid, targets, mod, bonus) {
   const p = labP(pid);
   if (!p.can_fire) throw new Error('your barrel is empty');
@@ -2703,12 +2700,10 @@ function labFire(pid, targets, mod, bonus) {
   for (const tid of [...new Set(targets)].slice(0, 2)) {
     let t = labP(tid), red = false, why = null; if (!t) continue;
     const duel = mod === 'quickdraw', busy = o => LAB.balls.some(b => b.target === o.id && (b.status === 'waiting' || b.status === 'playing'));
-    if (!duel && LAB.balls.filter(b => b.status === 'waiting' || b.status === 'playing').length >= Math.max(1, LAB.players.length - 1)) { out.push({ target: t.id, target_name: t.name, asked: tid, fizzled: true, why: 'full' }); continue; }
-    if (t.id !== pid && (t.immune > labNow() || (!duel && busy(t)))) {
-      why = t.immune > labNow() ? 'immune' : 'busy';
-      const alt = LAB.players.filter(o => o.id !== pid && o.id !== t.id && !(o.immune > labNow()) && !busy(o));
-      if (!alt.length) { out.push({ target: t.id, target_name: t.name, asked: tid, fizzled: true, why }); continue; }
-      t = alt[Math.floor(Math.random() * alt.length)]; red = true; }
+    // the server's hidden limits: an undeliverable shot looks normal but no orb is placed
+    if (!duel && (LAB.balls.filter(b => b.status === 'waiting' || b.status === 'playing').length >= labOrbCap() || (t.id !== pid && (t.immune > labNow() || busy(t))))) {
+      out.push({ target: t.id, target_name: t.name, redirected: false, asked: tid }); continue; }
+    if (duel && t.id !== pid && t.immune > labNow()) { const alt = LAB.players.filter(o => o.id !== pid && o.id !== t.id && !(o.immune > labNow())); if (alt.length) { t = alt[Math.floor(Math.random() * alt.length)]; red = true; } }
     if (mod === 'quickdraw' && t.id !== pid) {
       const d = { id: 'duel' + Math.random().toString(36).slice(2), challenger: pid, target: t.id, prize: Math.max(50, Math.round((p.banked + t.banked) / 4)), status: 'pending', created: labNow() };
       LAB.duels.push(d);
@@ -2788,7 +2783,7 @@ function labTick() {
   }
   if (LAB.opts.autoOrbs) {
     const active = LAB.balls.filter(b => b.status === 'waiting' || b.status === 'playing').length;
-    if (active < Math.ceil(LAB.players.length / 2) && now - LAB.lastWild > g.wild_hours * 3.6e6) {
+    if (active < Math.max(1, labOrbCap() - 1) && now - LAB.lastWild > g.wild_hours * 3.6e6) {
       const free = LAB.players.filter(p => !LAB.balls.some(b => b.target === p.id && (b.status === 'waiting' || b.status === 'playing')));
       if (free.length) { const pickW = free.map(p => Math.random() * (labHot(p) ? 0.25 : 1)), k = pickW.indexOf(Math.min(...pickW)); labTarget(free[k].id, null, null); LAB.lastWild = now; }
     }
