@@ -89,6 +89,7 @@ alter table public.players add column if not exists icon_run text;
 alter table public.players add column if not exists icon_run_n int not null default 0;
 -- shields from the slot machine: each one saves your pot once when someone else cashes in
 alter table public.players add column if not exists shields int not null default 0;
+alter table public.players add column if not exists shield_wear numeric not null default 0;   -- gust damage the current shield has soaked up
 -- heat: every cash-in adds 1, and it cools off over time. 1.5+ puts you in the hot seat, 2.5+ tilts your machine
 alter table public.players add column if not exists heat numeric not null default 0;
 alter table public.players add column if not exists heat_at timestamptz;
@@ -431,7 +432,7 @@ begin
     'now', now(),
     'me', json_build_object('id', p.id, 'name', p.name, 'photo', p.photo_path,
       'banked', round(p.banked), 'pending', round(public._pending(p, g), 2),
-      'inventory', p.inventory, 'can_fire', p.can_fire, 'ready', p.ready, 'slot_spins', p.slot_spins, 'shields', p.shields,
+      'inventory', p.inventory, 'can_fire', p.can_fire, 'ready', p.ready, 'slot_spins', p.slot_spins, 'shields', p.shields, 'shield_wear', round(p.shield_wear / greatest(1, g.pot_cap * 0.1), 2),
       'heat', round(public._heat(p, g), 3), 'cool_secs', public._cool_secs(g), 'seat', public._heat_seat(g), 'tilt', public._heat_tilt(g),
       'tilt_left', round(greatest(0, coalesce(extract(epoch from p.tilt_until - now()), 0))::numeric, 1)),
     'group', json_build_object('id', g.id, 'name', g.name, 'code', g.code, 'deadline', g.deadline,
@@ -515,14 +516,15 @@ begin
   if h0 < 0.5 and not was_tilted and g.house_tray > 0 then scoop := g.house_tray; end if;
   update public.groups set house_tray = house_tray - scoop + spill where id = g.id;
   update public.players set banked = banked + pend - spill + scoop, pending_base = 0, pending_since = now() where id = p.id;
-  -- a shield saves your pot once, but is only spent on a hit worth blocking (2% of the reference pot or more);
-  -- smaller gusts just land and the shield is kept
+  -- a shield blocks every gust while you have one. Each shield soaks up gusts worth 10% of the reference pot in total,
+  -- then breaks: a big gust breaks one straight away, small ones wear it down bit by bit
   select coalesce(array_agg(o.id), '{}') into shielded from public.players o
-   where o.group_id = g.id and o.id <> p.id and o.shields > 0 and least(public._pending(o, g), pend) >= greatest(1, g.pot_cap * 0.02)
+   where o.group_id = g.id and o.id <> p.id and o.shields > 0 and least(public._pending(o, g), pend) >= 1
      and not exists(select 1 from public.balls where target = o.id and status = 'playing');
-  update public.players set shields = shields - 1 where id = any(shielded);
-  -- the gust matches the pot: everyone else loses as much as you cashed in (or all of theirs, if smaller),
-  -- except anyone mid-puzzle (their pot is in play) or shielded
+  update public.players o set shield_wear = case when o.shield_wear + least(public._pending(o, g), pend) >= g.pot_cap * 0.1 then 0
+                                                 else o.shield_wear + least(public._pending(o, g), pend) end,
+                              shields = case when o.shield_wear + least(public._pending(o, g), pend) >= g.pot_cap * 0.1 then o.shields - 1 else o.shields end
+   where o.id = any(shielded);
   -- (awards) how much each gust actually took
   insert into public.events(group_id, kind, actor, amount)
    select g.id, 'gusted', o.id, round(least(public._pending(o, g), pend)) from public.players o

@@ -1260,9 +1260,11 @@ function clang(){
   noiseBurst(0.12,3000,1200,0.15);
 }
 // someone cashed in, but your shield takes the hit and your pot stays put
-function shieldBlock(){
+function shieldBlock(hit){
   ensureAudio();pot.shieldFx=1.8;pot.wind=1.0;clang();noiseBurst(1.0,300,1600,0.25);navigator.vibrate&&navigator.vibrate([40,30,120]);
-  if(ONLINE&&ONLINE.me)ONLINE.me.shields=Math.max(0,(ONLINE.me.shields|0)-1);else{pot.shields=Math.max(0,(pot.shields|0)-1);savePot()}
+  // the shield soaks up the hit; it breaks once it has taken 10% of the reference pot (the server keeps the real count)
+  if(ONLINE&&ONLINE.me){const m=ONLINE.me;m.shield_wear=(m.shield_wear||0)+(hit>0?hit:S.potCap*0.1)/Math.max(1,S.potCap*0.1);if(m.shield_wear>=1){m.shields=Math.max(0,(m.shields|0)-1);m.shield_wear=0}}
+  else{pot.shields=Math.max(0,(pot.shields|0)-1);savePot()}
   pops.push({t:'SHIELD!',col:'#d8e6f2',c:'Your shield held',sub:'Your pot is safe',age:0});
   vegFx('win');
 }
@@ -1456,7 +1458,7 @@ function tick(){if(!ac)return;try{const t=ac.currentTime,o=ac.createOscillator()
 // someone cashed in: the gust matches their cash-in, so it only takes as much as they banked
 function gustHit(amt,who){
   if(mode!=='pot'||pot.busy)return;pot.gustAt=Date.now();
-  if(myShields()>0&&Math.min(pot.pend,amt)>=Math.max(1,S.potCap*0.02))return shieldBlock();
+  if(myShields()>0&&pot.pend>=1)return shieldBlock(Math.min(pot.pend,amt));
   if(!(amt>0)||amt>=pot.pend-0.5)return windAway(true);
   gustAway(amt,who);
 }
@@ -1467,7 +1469,7 @@ function gustAway(amt,who){
 }
 function windAway(noShield){
   ensureAudio();if(mode!=='pot'||pot.busy)return;
-  if(noShield!==true&&myShields()>0&&pot.pend>=1)return shieldBlock();
+  if(noShield!==true&&myShields()>0&&pot.pend>=1)return shieldBlock(pot.pend);
   const lost=Math.round(pot.pend);potClear('wind');pot.pend=0;pot.wind=1.4;savePot();noiseBurst(1.3,300,1800,0.5);
   navigator.vibrate&&navigator.vibrate(80);
   toast('You blew it',lost?'Someone cashed in and '+lost+' blew away.':'Someone cashed in.');
@@ -2892,8 +2894,8 @@ function labCashIn(pid) {
   const spill = rang || wasT ? Math.round(pend * 0.3 * 100) / 100 : 0, scoop = h0 < 0.5 && !wasT ? (g.house_tray || 0) : 0;
   g.house_tray = (g.house_tray || 0) - scoop + spill;
   p.banked += pend - spill + scoop; p.base = 0; p.since = labNow();
-  const saved = LAB.players.filter(o => o !== p && o.shields > 0 && Math.min(labPend(o), pend) >= Math.max(1, LAB.g.cap * 0.02) && !LAB.balls.some(b => b.target === o.id && b.status === 'playing'));
-  for (const o of saved) o.shields--;
+  const saved = LAB.players.filter(o => o !== p && o.shields > 0 && Math.min(labPend(o), pend) >= 1 && !LAB.balls.some(b => b.target === o.id && b.status === 'playing'));
+  for (const o of saved) { o.wear = (o.wear || 0) + Math.min(labPend(o), pend); if (o.wear >= LAB.g.cap * 0.1) { o.shields--; o.wear = 0; } }
   for (const o of LAB.players) if (o !== p && !saved.includes(o) && !LAB.balls.some(b => b.target === o.id && b.status === 'playing')) { o.base = Math.max(0, labPend(o) - pend); o.since = labNow(); }
   labEvent('cashed', pid, Math.round(pend * 100) / 100);
   for (const o of saved) labEvent('shielded', o.id);
@@ -2931,7 +2933,7 @@ const LABRPC = {
     const me = labP('me'), g = LAB.g; labDuelExpire();
     if (g.deadline && labNow() > g.deadline + 15 * 60000) labReset();
     return { in_game: true, now: new Date().toISOString(),
-      me: { id: 'me', name: me.name, photo: me.photo, banked: Math.round(me.banked), pending: Math.round(labPend(me) * 100) / 100, inventory: me.inventory, can_fire: me.can_fire, ready: me.ready, slot_spins: me.slot || 0, shields: me.shields || 0, heat: Math.round(labHeat(me) * 1000) / 1000, cool_secs: labCool(), seat: labSeat(), tilt: labBell(), tilt_left: labTiltLeft(me) },
+      me: { id: 'me', name: me.name, photo: me.photo, banked: Math.round(me.banked), pending: Math.round(labPend(me) * 100) / 100, inventory: me.inventory, can_fire: me.can_fire, ready: me.ready, slot_spins: me.slot || 0, shields: me.shields || 0, shield_wear: Math.round((me.wear || 0) / (LAB.g.cap * 0.1) * 100) / 100, heat: Math.round(labHeat(me) * 1000) / 1000, cool_secs: labCool(), seat: labSeat(), tilt: labBell(), tilt_left: labTiltLeft(me) },
       group: { id: 'lab', name: g.name, code: g.code, deadline: g.deadline ? new Date(g.deadline).toISOString() : null, started: !!g.started_at, duration: g.duration,
         truce: g.truce, truce_at: g.truce_at ? new Date(g.truce_at).toISOString() : null, truce_rate: g.truce_rate, stuck_hours: g.stuck_hours, quiet: g.quiet,
         ended: labEnded(), rate: g.rate, cap: g.cap, drain: g.drain, penalty: g.penalty, is_admin: true, house_tray: Math.round(g.house_tray || 0) },
