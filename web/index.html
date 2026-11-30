@@ -631,7 +631,7 @@ function iconPhys(dt){
       if(a.rest){const down=sl>0?1:-1,touch=o=>o!==a&&Math.hypot(o.x-a.x,o.y-a.y)<(o.size+a.size)*0.47,
           held=onGround&&(Math.abs(sl)<=0.62||(down>0?a.x>=x1-1:a.x<=x0+1)||ics.some(o=>touch(o)&&(o.x-a.x)*down>0)),
           perched=ics.some(o=>touch(o)&&o.y>a.y);
-        if(held||perched){if(held)a.y=s0;a.rot+=(Math.round(a.rot/6.2832)*6.2832+(a.tilt||0)-a.rot)*Math.min(1,h*6);continue}a.rest=0}
+        if(held||perched){if(held)a.y=s0;continue}a.rest=0}   // stays in whatever orientation it stopped in
       a.sleepT=a.sleepT||0;
       a.rest=0;const px=a.x;a.vy+=GR*h;a.x+=a.vx*h;a.y+=a.vy*h;let ground=false;
       if(a.x<x0){a.x=x0;a.vx=Math.abs(a.vx)>40?Math.abs(a.vx)*0.4:0}else if(a.x>x1){a.x=x1;a.vx=Math.abs(a.vx)>40?-Math.abs(a.vx)*0.4:0}
