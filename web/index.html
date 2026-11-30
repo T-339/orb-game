@@ -2172,6 +2172,7 @@ function subscribeEvents() {
       else if (ev.kind === 'ready' || ev.kind === 'started') netRefresh();
       else if (ev.kind === 'truce') netRefresh().then(() => toast('TRUCE!', 'Hold until the meter hits ' + ONLINE.group.truce + ', then first to cash in wins it.'));
       else if (ev.kind === 'truce_broken') { toast(who + ' broke the truce!', 'They cashed in early and got docked.'); netRefresh(); }
+      else if (ev.kind === 'truce_expired') { toast('Truce fizzled', 'Nobody cashed in within a minute of GO.'); netRefresh(); }
       else if (ev.kind === 'truce_over') { toast(who + ' won the truce', 'They held their nerve and cashed in first.'); netRefresh(); }
       else if (ev.kind.startsWith('duel')) netRefresh();
       else if (ev.kind === 'exploded') netRefresh();
@@ -2287,13 +2288,15 @@ async function fireOnline(who) {
 }
 
 /* ----- truce, final countdown, results ----- */
+// a truce at GO stays open for a minute; after that nobody can claim it
+function truceGone() { const g = ONLINE && ONLINE.group; return !!(g && g.truce && g.truceRate > 0 && Date.now() - (ONLINE.skew || 0) > g.truceAt + (g.truce / g.truceRate + 60) * 1000); }
 function truceValue() {
   const g = ONLINE && ONLINE.group; if (!g || !g.truce) return 0;
   return Math.min(g.truce * 3, g.truceRate * Math.max(0, (Date.now() - (ONLINE.skew || 0) - g.truceAt) / 1000));
 }
 function renderTruce() {
   if (ONLINE && ONLINE.group && (ONLINE.group.ended || ONLINE.endShown)) { $('trucebar').hidden = true; $('cashin').classList.remove('danger'); $('cashin').classList.add('go'); if ($('cashin').textContent !== 'See results') $('cashin').textContent = 'See results'; return; }
-  const tr = ONLINE && ONLINE.group && ONLINE.group.started && !ONLINE.group.ended ? ONLINE.group.truce : null;
+  const tr = ONLINE && ONLINE.group && ONLINE.group.started && !ONLINE.group.ended && !truceGone() ? ONLINE.group.truce : null;
   $('trucebar').hidden = !tr;
   if (!tr) { if (!cashInOnline.sure) { $('cashin').classList.remove('danger', 'go'); $('cashin').textContent = 'Cash in'; } return; }
   if (mode === 'pot') tip('truce');
@@ -2688,6 +2691,7 @@ function labCashIn(pid) {
   const pend = labPend(p); let broke = 0, won = 0;
   const h0 = labHeat(p), wasT = labTiltLeft(p) > 0, rang = h0 + 1 >= labBell(), h1 = rang ? 0 : h0 + 1; p.heat = h1; p.heatAt = labNow();
   if (rang) { p.tiltUntil = labNow() + labTiltSecs() * 1000; labEvent('tilt', pid); }
+  if (g.truce && labNow() > g.truce_at + (g.truce / g.truce_rate + 60) * 1000) { g.truce = null; labEvent('truce_expired', null); }
   if (g.truce) {
     const tv = Math.min(g.truce * 3, g.truce_rate * (labNow() - g.truce_at) / 1000), t = g.truce; g.truce = null;
     if (tv < t) { p.banked = Math.max(0, p.banked - t); broke = t; labEvent('truce_broken', pid); } else { won = Math.round(tv); p.banked += won; labEvent('truce_over', pid); }
@@ -2791,6 +2795,7 @@ const LABRPC = {
 function labTick() {
   const g = LAB.g; if (!g.started_at || labEnded()) return;
   const now = labNow();
+  if (g.truce && now > g.truce_at + (g.truce / g.truce_rate + 60) * 1000) { g.truce = null; labEvent('truce_expired', null); }
   for (const b of LAB.balls) {
     const lim = g.stuck_hours * 3.6e6;
     if ((b.status === 'waiting' && now - b.created > lim) || (b.status === 'playing' && now - b.opened > Math.max(lim, 600000))) {

@@ -477,6 +477,13 @@ begin
   end if;
   -- truce: a shared meter climbs to the target within 20 seconds and keeps rising.
   -- Cash in before the target: docked the target. After it: win whatever the meter shows.
+  -- a truce nobody claimed within a minute of GO has fizzled
+  if g.truce_target is not null and g.truce_rate > 0
+     and now() > g.truce_at + make_interval(secs => (g.truce_target / g.truce_rate + 60)::int) then
+    update public.groups set truce_target = null, truce_at = null, truce_rate = null where id = g.id;
+    insert into public.events(group_id, kind) values (g.id, 'truce_expired');
+    g.truce_target := null;
+  end if;
   if g.truce_target is not null then
     tv := least(g.truce_target * 3, coalesce(g.truce_rate, 0) * extract(epoch from now() - g.truce_at));
     update public.groups set truce_target = null, truce_at = null, truce_rate = null where id = g.id;
@@ -685,6 +692,13 @@ begin
   for g in select * from public.groups where started_at is not null loop
     perform public._snapshot(g.id);
     perform public._duel_expire(g.id);
+    -- truces are a live moment: one nobody claims within a minute of GO fizzles, so nobody wakes up to a jackpot
+    if g.truce_target is not null and g.truce_rate > 0
+       and now() > g.truce_at + make_interval(secs => (g.truce_target / g.truce_rate + 60)::int) then
+      update public.groups set truce_target = null, truce_at = null, truce_rate = null where id = g.id;
+      insert into public.events(group_id, kind) values (g.id, 'truce_expired');
+      g.truce_target := null;
+    end if;
 
     if now() >= g.deadline then
       update public.groups set truce_target = null, truce_rate = null where id = g.id and truce_target is not null;
