@@ -702,8 +702,18 @@ function draw(){
   drawFx();ctx.restore();
 }
 
+// Android can throw away canvas memory while the app sits in the background. The screen's canvas comes back
+// with its scale reset (everything drawn into one corner) and the pre-drawn layers come back blank, so the
+// scale is set fresh every frame and every cached layer is rebuilt when that happens.
+const ARTCTX=[];
+function artReset(){VEG.key='';ROOM.key='';STRIKER.key='';bankImg.key='';PEGART.id=null;PEGART.spr=null}
+cv.addEventListener('contextlost',e=>e.preventDefault());
+cv.addEventListener('contextrestored',()=>{resize();artReset()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')artReset.at=Date.now();else if(Date.now()-(artReset.at||Date.now())>20000){resize();artReset()}});
 function loop(t){
   const dt=Math.min(0.033,(t-(lastT||t))/1000);lastT=t;
+  if(cv.width!==Math.round(W*DPR))resize();ctx.setTransform(DPR,0,0,DPR,0,0);
+  if(ARTCTX.some(x=>x.isContextLost&&x.isContextLost())){ARTCTX.length=0;artReset()}
   if(ONLINE){endWatch();duelWatch()}
   if(mode==='pot'){potStep(dt);updateFx(dt);potDraw();requestAnimationFrame(loop);return}
   if(mode==='peg'){pegStep(dt);updateFx(dt);pegDraw();requestAnimationFrame(loop);return}
@@ -1548,7 +1558,7 @@ function potDraw(){
 const VEG={key:'',bg:null,frame:null,neon:null,bulbs:[],on:null,red:null,pink:null,off:null,bok:null,fx:null,orn:{},art:null};
 {const a=new Image();a.onload=()=>{VEG.art=a;VEG.key='';ROOM.key=''};a.src='sprites/art_backglass.jpg';
  for(const n of ['star','boomerang','cherries','dice','horseshoe','arrow','sparkle','crown']){const im=new Image();im.onload=()=>{VEG.orn[n]=im;VEG.key=''};im.src='sprites/neon_'+n+'.png'}}
-function vegCanvas(w,h){const c=document.createElement('canvas');c.width=Math.ceil(w*DPR);c.height=Math.ceil(h*DPR);const x=c.getContext('2d');x.setTransform(DPR,0,0,DPR,0,0);return[c,x]}
+function vegCanvas(w,h){const c=document.createElement('canvas');c.width=Math.ceil(w*DPR);c.height=Math.ceil(h*DPR);const x=c.getContext('2d');ARTCTX.push(x);if(ARTCTX.length>40)ARTCTX.shift();x.setTransform(DPR,0,0,DPR,0,0);return[c,x]}
 function rrect(x,X,Y,w,h,r){x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+w,Y,X+w,Y+h,r);x.arcTo(X+w,Y+h,X,Y+h,r);x.arcTo(X,Y+h,X,Y,r);x.arcTo(X,Y,X+w,Y,r);x.closePath()}
 function vegBulb(core,glow){const s=28,[c,x]=vegCanvas(s,s),g=x.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
   g.addColorStop(0,'#ffffff');g.addColorStop(0.16,core);g.addColorStop(0.32,glow+'aa');g.addColorStop(1,glow+'00');x.fillStyle=g;x.fillRect(0,0,s,s);return c}
@@ -2389,7 +2399,7 @@ function renderLobby() {
   $('lgSpeed').textContent = (admin ? '' : 'Chosen by whoever started the game. ') + 'Pots grow by about ' + fmtN(Number(g.rate) / 60) + ' a minute, with no limit' +
     '. An orb left too long goes off after ' + fmtMins(Number(g.stuck_hours) * 60) + '.' + (g.quiet ? ' No notifications 10pm to 8am.' : '');
   if (document.activeElement !== $('lgMyName')) $('lgMyName').value = me.name;
-  $('lgNotif').hidden = !pushAskable();
+  $('lgNotif').hidden = !pushAskable() || $('notifBtn').hidden && localStorage.getItem('orbPushOK') === '1';
   $('lgInstall').hidden = matchMedia('(display-mode: standalone)').matches;
   $('lgReady').textContent = me.ready ? "Ready! (tap to undo)" : "I'm ready";
   $('lgReady').classList.toggle('isready', !!me.ready);
@@ -2513,6 +2523,7 @@ let pushSynced = false;
 async function pushCheck() {
   if (!pushOK()) { $('notifBtn').hidden = true; return; }
   $('notifBtn').hidden = !pushAskable();
+  if (pushAskable() && !LABMODE) { try { const r = await navigator.serviceWorker.getRegistration(); if (r && await r.pushManager.getSubscription()) { $('notifBtn').hidden = true; $('lgNotif').hidden = true; } } catch (e) {} }
   if (Notification.permission !== 'granted' || pushSynced || LABMODE) return;
   pushSynced = true;
   try {
