@@ -135,7 +135,23 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
 .netbar{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translate(-50%,-160%);z-index:40;display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;
   background:#2a0716f2;border:1px solid #ff6b57;color:#ffd6cf;font:600 14px Rubik,sans-serif;box-shadow:0 0 18px #ff4a3a55;transition:transform .3s ease;pointer-events:none}
 .netbar.show{transform:translate(-50%,0)}.netbar i{width:9px;height:9px;border-radius:50%;background:#ff4a3a;box-shadow:0 0 8px #ff4a3a;animation:bulbchase 1s infinite}
-#notifui{z-index:32}#cropui{z-index:34}.howui.tipui{z-index:33;background:#0d020999;justify-content:center;backdrop-filter:blur(2px)}.howui.tipui .cards{flex:0 0 auto;justify-content:center;overflow:visible;padding:0 6vw}.howui.tipui .hc{min-height:0;padding:22px 22px 24px;animation:tipin .35s ease-out}.howui.tipui .hc img{width:96px;height:96px}.howui.tipui .hbtns{margin-top:18px}@keyframes tipin{from{transform:translateY(24px) scale(.96);opacity:0}}#msg{z-index:35}#notifui .card{text-align:center}.nlist{text-align:left;margin:10px 0 12px;padding-left:20px;color:#f3e6ff;line-height:1.6}
+#notifui{z-index:32}
+.awardui{position:fixed;inset:0;z-index:31;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0d0209fa;padding:20px}
+.awardui.show{display:flex}.awardui #aClose{min-width:160px}
+.acard{width:min(340px,88vw);border-radius:26px;padding:26px 20px 24px;text-align:center;background:linear-gradient(#2a0a24,#160412);position:relative;animation:acin .45s cubic-bezier(.2,1.4,.4,1)}
+.acard.good{border:3px solid #ffd166;box-shadow:0 0 0 4px #3a1a05,0 0 34px #ffb43a99}
+.acard.bad{border:3px solid #7dff6a;box-shadow:0 0 0 4px #0f2a0a,0 0 34px #4dff3a77;background:linear-gradient(#14200c,#0b1206)}
+.acard .tag{font:400 44px/1 Bungee,Rubik,sans-serif;letter-spacing:2px}
+.acard.good .tag{color:#ffe08a;text-shadow:0 0 8px #ff9d2a,0 0 22px #ff7a1a}
+.acard.bad .tag{color:#c8ff9e;text-shadow:0 0 8px #49d62e,0 0 22px #2a9e14}
+.acard .face{width:104px;height:104px;border-radius:50%;margin:16px auto 10px;display:flex;align-items:center;justify-content:center;object-fit:cover;font:400 44px Bungee,sans-serif;background:#3a1030;color:#fff}
+.acard.good .face{box-shadow:0 0 0 4px #ffd166}.acard.bad .face{box-shadow:0 0 0 4px #7dff6a;filter:saturate(.75)}
+.acard .who{font:700 20px Rubik,sans-serif;color:#fff}
+.acard h2{font:400 26px/1.15 Bungee,Rubik,sans-serif;margin:10px 0 6px;color:#f6e6ff}
+.acard p{margin:0;color:#e7d3f3;font:500 16px/1.35 Rubik,sans-serif}
+.acard .ic{position:absolute;top:-26px;right:-14px;width:68px;height:68px;transform:rotate(12deg)}
+.adots{display:flex;gap:7px}.adots i{width:8px;height:8px;border-radius:50%;background:#ffffff33}.adots i.on{background:#ffd166}
+@keyframes acin{from{transform:scale(.6) rotate(-4deg);opacity:0}}#cropui{z-index:34}.howui.tipui{z-index:33;background:#0d020999;justify-content:center;backdrop-filter:blur(2px)}.howui.tipui .cards{flex:0 0 auto;justify-content:center;overflow:visible;padding:0 6vw}.howui.tipui .hc{min-height:0;padding:22px 22px 24px;animation:tipin .35s ease-out}.howui.tipui .hc img{width:96px;height:96px}.howui.tipui .hbtns{margin-top:18px}@keyframes tipin{from{transform:translateY(24px) scale(.96);opacity:0}}#msg{z-index:35}#notifui .card{text-align:center}.nlist{text-align:left;margin:10px 0 12px;padding-left:20px;color:#f3e6ff;line-height:1.6}
 /* ===== art director's cut: the Vegas theme for every card, button and overlay ===== */
 body{background:#1a0716}
 button{background:#1e0a1ed9;border:1px solid #36e0ff77;border-radius:14px;color:#dff8ff;box-shadow:0 0 10px #36e0ff22,inset 0 0 8px #36e0ff14}
@@ -346,9 +362,11 @@ button.primary:active{transform:translateY(3px);box-shadow:0 0 0 3px #8a4a0c,0 2
   <p id="lgStatus" class="lsmall" style="text-align:center"></p>
   <div class="btns lbtns"><button id="lgStart" hidden>Start now</button><button id="lgLeave">Leave</button></div>
 </div></div>
+<div class="awardui" id="awardui"><div class="acard" id="acard"></div>
+  <div class="adots" id="adots"></div><button id="aClose">Done</button></div>
 <div class="resultsui" id="resultsui"><div class="card">
   <h1 id="resultsWinner">Round over</h1><ol id="resultsList"></ol>
-  <div class="btns"><button id="resultsAgain" class="primary" hidden>Back to the lobby</button><button id="resultsClose">Stay here</button></div>
+  <div class="btns"><button id="resultsAwards" hidden>The awards</button><button id="resultsAgain" class="primary" hidden>Back to the lobby</button><button id="resultsClose">Stay here</button></div>
 </div></div>
 <input type="file" id="jphoto2" accept="image/*" capture="user" hidden>
 <div class="win" id="win"><div class="card">
@@ -1341,6 +1359,27 @@ function fanfare(){
       g.gain.setValueAtTime(0.0001,st);g.gain.exponentialRampToValueAtTime(0.06,st+0.05);g.gain.exponentialRampToValueAtTime(0.001,st+0.65);o.connect(g);g.connect(ac.destination);o.start(st);o.stop(st+0.7)}
   }catch(e){}
 }
+// award sounds: a brassy ta-ta-taaa for the good ones, a crowd booing for the bad ones
+function brassYay(){
+  if(!ac)return;try{const t=ac.currentTime,out=ac.createGain();out.gain.value=0.5;out.connect(ac.destination);
+    [[0,0.11,[392,494,587]],[0.14,0.11,[392,494,587]],[0.28,0.9,[523,659,784,1047]]].forEach(([at,len,ch])=>ch.forEach(f=>{
+      for(const det of [-6,6]){const o=ac.createOscillator(),lp=ac.createBiquadFilter(),g=ac.createGain(),st=t+at;o.type='sawtooth';o.frequency.value=f;o.detune.value=det;
+        lp.type='lowpass';lp.frequency.setValueAtTime(600,st);lp.frequency.linearRampToValueAtTime(2600,st+0.05);lp.frequency.exponentialRampToValueAtTime(1200,st+len);
+        g.gain.setValueAtTime(0.0001,st);g.gain.exponentialRampToValueAtTime(0.07,st+0.03);g.gain.setValueAtTime(0.07,st+len*0.7);g.gain.exponentialRampToValueAtTime(0.0005,st+len+0.15);
+        o.connect(lp);lp.connect(g);g.connect(out);o.start(st);o.stop(st+len+0.2)}}));
+    setTimeout(jingle,300);}catch(e){}
+}
+function crowdBoo(){
+  if(!ac)return;try{const t=ac.currentTime,out=ac.createGain();out.gain.value=0.55;out.connect(ac.destination);
+    for(let v=0;v<9;v++){const o=ac.createOscillator(),bp=ac.createBiquadFilter(),g=ac.createGain(),lfo=ac.createOscillator(),lg=ac.createGain();
+      const f=95+Math.random()*90,st=t+Math.random()*0.18,len=1.3+Math.random()*0.5;
+      o.type='sawtooth';o.frequency.setValueAtTime(f*1.06,st);o.frequency.exponentialRampToValueAtTime(f*0.8,st+len);
+      lfo.frequency.value=4+Math.random()*3;lg.gain.value=f*0.03;lfo.connect(lg);lg.connect(o.frequency);
+      bp.type='bandpass';bp.frequency.value=420+Math.random()*180;bp.Q.value=3;   // an "ooo" vowel
+      g.gain.setValueAtTime(0.0001,st);g.gain.exponentialRampToValueAtTime(0.09,st+0.25);g.gain.setValueAtTime(0.09,st+len*0.6);g.gain.exponentialRampToValueAtTime(0.0005,st+len);
+      o.connect(bp);bp.connect(g);g.connect(out);o.start(st);o.stop(st+len+0.05);lfo.start(st);lfo.stop(st+len+0.05)}
+  }catch(e){}
+}
 const ICON_MAX=7;
 // a dissolving icon throws off a few electric-blue sparks and a soft crackle
 function zap(d){for(let k=0;k<8;k++)pot.tw.push({x:d.x+(Math.random()-.5)*d.size,y:d.y+(Math.random()-.5)*d.size,age:Math.random()*0.3,big:true,blue:true});noiseBurst(0.25,6000,3000,0.06)}
@@ -2007,6 +2046,7 @@ document.addEventListener('pointerdown', backPush, true);
 function onBack() {
   const shut = id => { if ($(id).classList.contains('show')) { $(id).classList.remove('show'); return true; } return false; };
   if (CROP.close) { CROP.close(); return true; }
+  if ($('awardui').classList.contains('show')) { awardsClose(); return true; }
   if ($('tipui').classList.contains('show')) { tipClose(); return true; }
   for (const id of ['howui', 'notifui', 'resultsui']) if (shut(id)) return true;
   for (const id of ['labpanel', 'drawer']) if ($(id).classList.contains('open')) { $(id).classList.remove('open'); return true; }
@@ -2630,9 +2670,77 @@ async function showResults(raise) {
     if (!$('resultsui').classList.contains('show')) { fanfare && fanfare(); for (let i = 0; i < 120; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.6, sp = 300 + Math.random() * 700; parts.push({ x: W / 2, y: H * 0.35, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, w: 4 + Math.random() * 7, h: 3 + Math.random() * 4, c: ['#ffd166', '#ff4fa3', '#36e0ff', '#5fe0b0', '#ffffff'][i % 5], rot: Math.random() * 6, vr: (Math.random() - .5) * 20, life: 2 + Math.random(), age: 0 }); } }
     $('resultsWinner').textContent = rows[0] ? rows[0].name + ' wins!' : 'Round over';
     $('resultsAgain').hidden = false;
+    const firstShow = !$('resultsui').classList.contains('show');
     $('resultsui').classList.add('show');
+    rpc('awards').then(l => { $('resultsAwards').hidden = !(l && l.length);
+      const key = 'orbAwards_' + ONLINE.group.id + '_' + (ONLINE.group.deadline || '');
+      let seen = '1'; try { seen = localStorage.getItem(key); } catch (e) {}
+      if (firstShow && !seen && l && l.length) setTimeout(() => { if ($('resultsui').classList.contains('show')) awardsOpen(true); }, 3200);
+    }).catch(() => {});
   } catch (e) { if (raise) throw e; }
 }
+
+/* ---------- end-of-round awards ----------
+   One card per award, cycling until Done. Each card cheers (fanfare) or boos the first time it's shown after a
+   game; seeing the awards again later is silent. */
+const AWARDS = {
+  big_banker:   ['Massive Banker', v => 'Biggest single cash-in: ' + fmtN(v), 'icon_coin'],
+  spamalot:     ['Sir Spamalot', v => 'Cashed in ' + v + ' times', 'hs_bell'],
+  patient:      ['The Patient One', v => 'Waited ' + fmtDur(v) + ' between cash-ins', 'neon_horseshoe'],
+  gale:         ['Gale Force', v => 'Blew ' + fmtN(v) + ' of gusts at everyone', 'neon_boomerang'],
+  escape:       ['Escape Artist', () => 'Never got caught', 'icon_clover'],
+  sharpshooter: ['Sharpshooter', v => 'Their orbs caught ' + v + (v == 1 ? ' person' : ' people'), 'neon_arrow'],
+  truce_taker:  ['Truce Taker', v => 'Won ' + v + (v == 1 ? ' truce' : ' truces'), 'neon_crown'],
+  scavenger:    ['Scavenger', v => 'Scooped ' + fmtN(v) + ' from the house tray', 'icon_bar'],
+  speed_demon:  ['Speed Demon', v => 'Cleared a ball game in ' + fmtDur(v), 'neon_star'],
+  shield_wall:  ['Shield Wall', v => 'Shields blocked ' + v + (v == 1 ? ' gust' : ' gusts'), 'icon_shield'],
+  jackpot:      ['Jackpot!', v => 'Best icon payout: ' + fmtN(v), 'icon_seven'],
+  peg_wizard:   ['Peggle Wizard', v => 'Best board: +' + fmtN(v), 'neon_sparkle'],
+  butterfingers:['Butterfingers', v => 'Got caught ' + v + (v == 1 ? ' time' : ' times'), 'icon_lemon'],
+  hot_head:     ['Hot Head', v => 'Rang the bell ' + v + (v == 1 ? ' time' : ' times'), 'hs_bell'],
+  snooze:       ['Snooze Button', v => 'Let ' + v + (v == 1 ? ' orb' : ' orbs') + ' go off', 'icon_star'],
+  wrecker:      ['Truce Wrecker', v => 'Broke ' + v + (v == 1 ? ' truce' : ' truces'), 'neon_dice'],
+  punching_bag: ['Punching Bag', v => 'Lost ' + fmtN(v) + ' to gusts', 'icon_melon'],
+  big_ouch:     ['The Big Ouch', v => 'Lost ' + fmtN(v) + ' in one catch', 'icon_heart'],
+  lost_in_space:['Lost in Space', v => 'Took ' + fmtDur(v) + ' on one ball game', 'neon_star'],
+  grey_matter:  ['Grey Matter', v => 'Lost ' + fmtN(v) + ' to grey pegs in one shot', 'icon_barblue']
+};
+function fmtDur(s) { s = Math.round(Number(s)); if (s < 90) return s + ' seconds'; const m = Math.round(s / 60); if (m < 90) return m + ' minutes'; const h = s / 3600; return (h < 10 ? h.toFixed(1) : Math.round(h)) + ' hours'; }
+const AW = { list: [], i: 0, timer: null, loud: false };
+async function awardsOpen(first) {
+  let list; try { list = await rpc('awards'); } catch (e) { return false; }
+  list = (list || []).filter(a => AWARDS[a.key]); if (!list.length) return false;
+  // good ones first, then the boos, each half shuffled a little so it isn't always the same order
+  const mix = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
+  AW.list = mix(list.filter(a => a.good)).concat(mix(list.filter(a => !a.good))); AW.i = 0;
+  const key = 'orbAwards_' + ONLINE.group.id + '_' + (ONLINE.group.deadline || '');
+  let seen = '1'; try { seen = localStorage.getItem(key); localStorage.setItem(key, '1'); } catch (e) {}
+  AW.loud = first !== false && !seen; AW.round = 0;
+  $('adots').innerHTML = AW.list.map(() => '<i></i>').join('');
+  $('awardui').classList.add('show'); awardShow(); return true;
+}
+function awardShow() {
+  const a = AW.list[AW.i], [title, line, icon] = AWARDS[a.key];
+  const m = (ONLINE.members || []).find(m => m.id === a.id), ph = m && m.photo && photoCache[m.photo];
+  const face = ph ? '<img class="face" alt="" src="' + ph.src + '">' : '<span class="face">' + esc((a.name || '?')[0].toUpperCase()) + '</span>';
+  const c = $('acard'); c.className = 'acard ' + (a.good ? 'good' : 'bad');
+  c.innerHTML = '<img class="ic" alt="" src="sprites/' + icon + '.png"><div class="tag">' + (a.good ? 'YAY!' : 'BOO!') + '</div>' + face +
+    '<div class="who">' + esc(a.name) + (ONLINE.me && a.id === ONLINE.me.id ? ' (you)' : '') + '</div><h2>' + esc(title) + '</h2><p>' + esc(line(Number(a.value))) + '</p>';
+  void c.offsetWidth; c.style.animation = 'none'; void c.offsetWidth; c.style.animation = '';
+  [...$('adots').children].forEach((d, k) => d.classList.toggle('on', k === AW.i));
+  if (AW.loud && AW.round === 0) {
+    ensureAudio();
+    if (a.good) { brassYay(); for (let i = 0; i < 70; i++) { const ang = -Math.PI / 2 + (Math.random() - .5) * 2.2, sp = 300 + Math.random() * 600;
+      parts.push({ x: W / 2, y: H * 0.4, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, w: 4 + Math.random() * 6, h: 3 + Math.random() * 4, c: ['#ffd166', '#ff8fd1', '#6ec3ff', '#39ff8c'][i % 4], rot: Math.random() * 6, vr: (Math.random() - .5) * 20, life: 1.6, age: 0 }); } }
+    else { crowdBoo(); navigator.vibrate && navigator.vibrate([60, 60, 60]); }
+  }
+  clearTimeout(AW.timer); AW.timer = setTimeout(awardNext, 5200);
+}
+function awardNext() { AW.i++; if (AW.i >= AW.list.length) { AW.i = 0; AW.round++; } awardShow(); }
+function awardsClose() { clearTimeout(AW.timer); $('awardui').classList.remove('show'); }
+$('acard').onclick = () => awardNext();
+$('aClose').onclick = awardsClose;
+$('resultsAwards').onclick = () => awardsOpen(false);
 
 function renderOnlineTune() {
   const el = $('onlineTune'); el.hidden = false;
@@ -2847,6 +2955,12 @@ const LABRPC = {
     const reels = slotRoll(), pay = slotPay(reels); p.banked += pay; p.slot--;
     return { reels, payout: pay, spins_left: p.slot, banked: Math.round(p.banked), shields: p.shields || 0 };
   },
+  // the lab has no event history worth counting, so it shows a sample of every award to preview the cards
+  awards() { if (!labEnded()) throw new Error('the round is not over yet');
+    const ps = LAB.players, pick = () => ps[Math.floor(Math.random() * ps.length)], cap = LAB.g.cap || 1000;
+    const val = { big_banker: cap * 3.2, spamalot: 41, patient: 5400, gale: cap * 12, escape: 9, sharpshooter: 3, truce_taker: 2, scavenger: cap * 0.6, speed_demon: 14,
+      shield_wall: 2, jackpot: 1000, peg_wizard: cap * 0.3, butterfingers: 4, hot_head: 3, snooze: 2, wrecker: 1, punching_bag: cap * 7, big_ouch: cap * 2.4, lost_in_space: 212, grey_matter: cap * 0.2 };
+    return Object.keys(val).map(k => { const p = pick(); return { key: k, good: !['butterfingers','hot_head','snooze','wrecker','punching_bag','big_ouch','lost_in_space','grey_matter'].includes(k), id: p.id, name: p.name, value: Math.round(val[k]) }; }); },
   results() { if (!labEnded()) throw new Error('the round is not over yet'); return [...LAB.players].sort((a, b) => b.banked - a.banked).map(p => ({ id: p.id, name: p.name, photo: p.photo, score: Math.round(p.banked) })); },
 };
 // the pretend server's timer: stuck orbs, wild orbs, bot players

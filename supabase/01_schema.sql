@@ -503,7 +503,7 @@ begin
   if found then
     update public.balls set status = 'playing', opened_at = now() where id = b.id;
     update public.players set pending_base = pend / 2, pending_since = now() where id = p.id;
-    insert into public.events(group_id, kind, actor) values (g.id, 'caught', p.id);
+    insert into public.events(group_id, kind, actor, amount) values (g.id, 'caught', p.id, round(pend / 2));
     return json_build_object('caught', true, 'resumed', false, 'ball_id', b.id, 'modifier', b.modifier,
                              'pending', round(pend / 2, 2), 'banked', round(p.banked), 'broke_truce', broke, 'won_truce', won,
                              'heat', h1, 'cool_secs', public._cool_secs(g), 'rang', rang, 'tilt_left', case when rang then public._tilt_secs(g) else 0 end);
@@ -523,6 +523,11 @@ begin
   update public.players set shields = shields - 1 where id = any(shielded);
   -- the gust matches the pot: everyone else loses as much as you cashed in (or all of theirs, if smaller),
   -- except anyone mid-puzzle (their pot is in play) or shielded
+  -- (awards) how much each gust actually took
+  insert into public.events(group_id, kind, actor, amount)
+   select g.id, 'gusted', o.id, round(least(public._pending(o, g), pend)) from public.players o
+    where o.group_id = g.id and o.id <> p.id and not (o.id = any(shielded)) and least(public._pending(o, g), pend) >= 1
+      and not exists(select 1 from public.balls where target = o.id and status = 'playing');
   update public.players o set pending_base = greatest(0, public._pending(o, g) - pend), pending_since = now()
    where o.group_id = g.id and o.id <> p.id and not (o.id = any(shielded))
      and not exists(select 1 from public.balls where target = o.id and status = 'playing');
@@ -567,6 +572,10 @@ begin
     inv := jsonb_set(inv, array[k], to_jsonb(coalesce((inv ->> k)::int, 0) + v));
   end loop;
 
+  -- (awards) how long it took, and everything being caught cost: the half of the pot that went straight away
+  -- (the same size as the half that was saved) plus whatever drained while playing
+  insert into public.events(group_id, kind, actor, amount) values (g.id, 'solved', p.id, round(secs, 1));
+  insert into public.events(group_id, kind, actor, amount) values (g.id, 'ouch', p.id, round(p.pending_base + least(used, p.pending_base + p.banked)));
   -- playing the ball game cools you right off
   -- and buys you a breather: no new orbs for a while (1/56 of the game: 26 min in a day game)
   update public.players set banked = nb, pending_base = 0, pending_since = now(), can_fire = true, inventory = inv,
@@ -611,6 +620,7 @@ begin
   -- gold pegs hit on the way down
   -- board result scales with the reference pot: gold pegs add up to 35% of it, grey pegs take up to 30%
   update public.players set banked = greatest(0, banked + greatest(-0.3 * g.pot_cap, least(0.35 * g.pot_cap, coalesce(p_bonus, 0)))), can_fire = false where id = p.id;
+  insert into public.events(group_id, kind, actor, amount) values (g.id, 'peg', p.id, round(greatest(-0.3 * g.pot_cap, least(0.35 * g.pot_cap, coalesce(p_bonus, 0)))));
   foreach tid in array (select array(select distinct x from unnest(p_targets) x limit 2)) loop
     select * into t from public.players where id = tid and group_id = g.id;
     if not found then continue; end if;
@@ -656,6 +666,58 @@ begin
   return (select json_agg(json_build_object('id', id, 'name', name, 'photo', photo_path,
             'score', round(coalesce(final_banked, banked))) order by coalesce(final_banked, banked) desc)
           from public.players where group_id = g.id);
+end $$;
+
+-- ---------- end-of-round awards ----------
+-- Each award goes to the single best (or worst) player for one stat in this round. Only awards someone actually
+-- earned are returned. good = fanfare, bad = boos.
+create or replace function public.awards() returns json
+language plpgsql security definer set search_path = public as $$
+declare p public.players; g public.groups;
+begin
+  p := public._me();
+  select * into g from public.groups where id = p.group_id;
+  if g.deadline is null or now() < g.deadline then raise exception 'the round is not over yet'; end if;
+  return (
+    with ev as (select * from public.events e where e.group_id = g.id and e.created_at >= g.started_at and e.created_at <= g.deadline + interval '1 minute'),
+    cashed as (select actor, amount, created_at,
+                      created_at - coalesce(lag(created_at) over (partition by actor order by created_at), g.started_at) as gap
+                 from ev where kind = 'cashed'),
+    caught_any as (select count(*) n from ev where kind = 'caught'),
+    stats as (
+      select 'big_banker' k, true good, actor, max(amount) v from cashed group by actor
+      union all select 'spamalot', true, actor, count(*) from cashed group by actor having count(*) >= 5
+      union all select 'patient', true, actor, extract(epoch from max(gap)) from cashed group by actor
+      union all select 'gale', true, actor, sum(amount) from cashed group by actor
+      union all select 'escape', true, c.actor, count(*) from cashed c
+                  where (select n from caught_any) > 0 and not exists(select 1 from ev x where x.kind = 'caught' and x.actor = c.actor) group by c.actor
+      union all select 'sharpshooter', true, b.sender, count(*) from public.balls b
+                  where b.group_id = g.id and b.sender is not null and b.target <> b.sender and b.opened_at is not null
+                    and b.created_at >= g.started_at group by b.sender
+      union all select 'truce_taker', true, actor, count(*) from ev where kind = 'truce_over' group by actor
+      union all select 'scavenger', true, actor, sum(amount) from ev where kind = 'scoop' group by actor
+      union all select 'speed_demon', true, actor, -min(amount) from ev where kind = 'solved' group by actor
+      union all select 'shield_wall', true, actor, count(*) from ev where kind = 'shielded' group by actor
+      union all select 'jackpot', true, actor, max(amount) from ev where kind = 'jackpot' group by actor
+      union all select 'peg_wizard', true, actor, max(amount) from ev where kind = 'peg' group by actor having max(amount) > 0
+      union all select 'butterfingers', false, actor, count(*) from ev where kind = 'caught' group by actor
+      union all select 'hot_head', false, actor, count(*) from ev where kind = 'tilt' group by actor
+      union all select 'snooze', false, actor, count(*) from ev where kind = 'exploded' group by actor
+      union all select 'wrecker', false, actor, count(*) from ev where kind = 'truce_broken' group by actor
+      union all select 'punching_bag', false, actor, sum(amount) from ev where kind = 'gusted' group by actor
+      union all select 'big_ouch', false, actor, max(amount) from ev where kind = 'ouch' group by actor
+      union all select 'lost_in_space', false, actor, max(amount) from ev where kind = 'solved' group by actor
+      union all select 'grey_matter', false, actor, -min(amount) from ev where kind = 'peg' group by actor having min(amount) < 0
+    ),
+    best as (select distinct on (k) k, good, actor, v from stats s
+              where s.actor is not null and s.v is not null and exists(select 1 from public.players x where x.id = s.actor and x.group_id = g.id)
+                -- fastest / slowest only mean something when at least two people played a ball game
+                and (s.k not in ('speed_demon', 'lost_in_space') or (select count(distinct actor) from ev where kind = 'solved') >= 2)
+              order by k, v desc, actor)
+    select coalesce(json_agg(json_build_object('key', b.k, 'good', b.good, 'id', b.actor, 'name', pl.name,
+             'value', case when b.k = 'speed_demon' then -b.v else round(b.v, 1) end) order by b.good desc, b.k), '[]'::json)
+      from best b join public.players pl on pl.id = b.actor
+  );
 end $$;
 
 -- ---------- admin (game creator) ----------
@@ -825,6 +887,7 @@ begin
   if run >= 3 then v := v + 1000; triple := true; end if;
   update public.players set banked = banked + v, last_icon_at = now(),
     icon_run = case when triple then null else p_icon end, icon_run_n = case when triple then 0 else run end where id = p.id;
+  if triple then insert into public.events(group_id, kind, actor, amount) values (g.id, 'jackpot', p.id, v); end if;
   if p.slot_spins = 0 and random() < 1.0 / 14 then
     update public.players set slot_spins = greatest(1, least(9, coalesce(p_pile, 0))) where id = p.id;
   end if;
@@ -846,6 +909,7 @@ begin
   -- 1 in 10 spins lands three shields: no points, but you gain a shield
   if random() < 0.1 then
     update public.players set shields = shields + 1, slot_spins = slot_spins - 1 where id = p.id;
+    insert into public.events(group_id, kind, actor) values (g.id, 'shield_won', p.id);
     return json_build_object('reels', json_build_array('shield', 'shield', 'shield'), 'payout', 0, 'shield', true,
                              'shields', p.shields + 1, 'spins_left', p.slot_spins - 1, 'banked', round(p.banked));
   end if;
@@ -858,6 +922,7 @@ begin
   elsif 'cherry' in (r1, r2, r3) then pay := 10;
   end if;
   update public.players set banked = banked + pay, slot_spins = slot_spins - 1 where id = p.id;
+  if r1 = r2 and r2 = r3 then insert into public.events(group_id, kind, actor, amount) values (g.id, 'jackpot', p.id, pay); end if;
   return json_build_object('reels', json_build_array(r1, r2, r3), 'payout', pay, 'spins_left', p.slot_spins - 1, 'banked', round(p.banked + pay), 'shields', p.shields);
 end $$;
 
@@ -871,7 +936,7 @@ update public.groups set wild_hours = 0.25 where wild_hours = 6;
 revoke all on all tables in schema public from anon, authenticated;
 grant select on public.events to authenticated;
 revoke execute on all functions in schema public from public, anon;
-grant execute on function public.create_group(text, text, int), public.set_ready(boolean), public.start_now(), public.set_duration(int), public.reset_to_lobby(), public.duel_respond(boolean), public.duel_tap(), public.tap_icon(text, int), public.slot_spin(), public.join_group(text, text), public.leave_group(),
+grant execute on function public.awards(), public.create_group(text, text, int), public.set_ready(boolean), public.start_now(), public.set_duration(int), public.reset_to_lobby(), public.duel_respond(boolean), public.duel_tap(), public.tap_icon(text, int), public.slot_spin(), public.join_group(text, text), public.leave_group(),
   public.set_profile(text, text), public.save_push(text, text, text), public.my_state(), public.cash_in(),
   public.finish_ball(uuid, numeric, int, numeric, jsonb), public.fire(uuid[], text, numeric), public.results(),
   public.admin_settings(jsonb), public._my_group() to authenticated;
