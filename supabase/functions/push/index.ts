@@ -81,7 +81,7 @@ Deno.serve(async (req) => {
     switch (kind) {
       case "ended": title = "The round is over"; body = "Open Orb to see who won."; break;
       case "started": title = "The game has started"; body = "Now try to forget about it."; break;
-      case "exploded": title = "Your orb went off!"; body = "You left it too long. It cost you points and bounced to someone else."; break;
+      case "exploded": title = "An orb was waiting for you"; body = "You didn't cash in for a while, so it went off and cost you some points. Orbs are secret until you cash in, so check in now and then."; break;
       case "caught": title = n > 1 ? `${n} players got caught` : `${nameOf(last.actor)} got caught`;
         body = (n > 1 ? "They cashed in with orbs waiting." : "They cashed in with an orb waiting.") + more; break;
       case "shielded": title = "Your shield held!"; body = (n > 1 ? `It saved your pot ${n} times.` : "Someone cashed in, but your shield saved your pot.") + more; break;

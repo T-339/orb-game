@@ -717,10 +717,17 @@ begin
       update public.balls set status = 'exploded', finished_at = now() where id = b.id;
       update public.players set banked = greatest(0, banked - g.stuck_penalty) where id = b.target;
       insert into public.events(group_id, kind, actor) values (g.id, 'exploded', b.target);
-      select id into alt from public.players where group_id = g.id and id <> b.target
-        and (immune_until is null or immune_until <= now()) order by random() limit 1;
+      -- it moves on only to someone free (no orb of their own, not immune); otherwise it's gone
+      select id into alt from public.players o where o.group_id = g.id and o.id <> b.target
+        and (o.immune_until is null or o.immune_until <= now())
+        and not exists(select 1 from public.balls x where x.target = o.id and x.status in ('waiting','playing'))
+        order by random() limit 1;
       if alt is not null then perform public._target_ball(g, alt, null, b.modifier); end if;
     end loop;
+    -- the stuck clock doesn't run overnight: during quiet hours waiting orbs don't age (tick runs every minute)
+    if public._quiet(g) then
+      update public.balls set created_at = created_at + interval '1 minute' where group_id = g.id and status = 'waiting';
+    end if;
 
     -- truces: about three per game, never in the last 15% and never in quiet hours (games of a day or more).
     -- The target sits above everyone's pot: 20 to 60% over the biggest pot, and at least 15% of the reference pot

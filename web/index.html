@@ -2229,7 +2229,7 @@ function subscribeEvents() {
       else if (ev.kind === 'truce_expired') { toast('Truce fizzled', 'Nobody cashed in within a minute of GO.'); netRefresh(); }
       else if (ev.kind === 'truce_over') { toast(who + ' won the truce', 'They held their nerve and cashed in first.'); netRefresh(); }
       else if (ev.kind.startsWith('duel')) netRefresh();
-      else if (ev.kind === 'exploded') netRefresh();
+      else if (ev.kind === 'exploded') { if (ONLINE.me && ev.actor === ONLINE.me.id) toast('An orb was waiting for you', 'You didn\'t cash in for a while, so it went off and cost you some points.'); netRefresh(); }
       else if (ev.kind === 'ended') netRefresh();
     })
     .subscribe(status => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setTimeout(() => { if (ONLINE) subscribeEvents(); }, 5000); });
@@ -2855,7 +2855,7 @@ function labTick() {
     const lim = g.stuck_hours * 3.6e6;
     if ((b.status === 'waiting' && now - b.created > lim) || (b.status === 'playing' && now - b.opened > Math.max(lim, 600000))) {
       b.status = 'exploded'; const t = labP(b.target); t.banked = Math.max(0, t.banked - (LAB.g.stuck || 200)); labEvent('exploded', b.target);
-      const alt = LAB.players.filter(o => o.id !== b.target); if (alt.length) labTarget(alt[Math.floor(Math.random() * alt.length)].id, null, b.modifier);
+      const alt = LAB.players.filter(o => o.id !== b.target && !(o.immune > now) && !LAB.balls.some(x => x.target === o.id && (x.status === 'waiting' || x.status === 'playing'))); if (alt.length) labTarget(alt[Math.floor(Math.random() * alt.length)].id, null, b.modifier);
     }
   }
   if (LAB.opts.autoOrbs) {
