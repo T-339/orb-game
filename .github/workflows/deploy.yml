@@ -78,6 +78,7 @@ jobs:
           if [ -z "$K" ] || [ "$K" = "null" ]; then echo "::error::Could not read the anon key"; exit 1; fi
           printf 'window.ORB_CONFIG = { url: "https://%s.supabase.co", key: "%s", build: "%s" };\n' "$REF" "$K" "${GITHUB_SHA::7}" > web/config.js
           echo "config written (${#K} character key)"
+          sed -i "s/'__BUILD__'/'${GITHUB_SHA::7}'/" web/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

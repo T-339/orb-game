@@ -507,9 +507,10 @@ begin
   if h0 < 0.5 and not was_tilted and g.house_tray > 0 then scoop := g.house_tray; end if;
   update public.groups set house_tray = house_tray - scoop + spill where id = g.id;
   update public.players set banked = banked + pend - spill + scoop, pending_base = 0, pending_since = now() where id = p.id;
-  -- a shield saves your pot once: used up only if there is something in the pot to save
+  -- a shield saves your pot once, but is only spent on a hit worth blocking (2% of the reference pot or more);
+  -- smaller gusts just land and the shield is kept
   select coalesce(array_agg(o.id), '{}') into shielded from public.players o
-   where o.group_id = g.id and o.id <> p.id and o.shields > 0 and public._pending(o, g) >= 1 and pend >= 1
+   where o.group_id = g.id and o.id <> p.id and o.shields > 0 and least(public._pending(o, g), pend) >= greatest(1, g.pot_cap * 0.02)
      and not exists(select 1 from public.balls where target = o.id and status = 'playing');
   update public.players set shields = shields - 1 where id = any(shielded);
   -- the gust matches the pot: everyone else loses as much as you cashed in (or all of theirs, if smaller),

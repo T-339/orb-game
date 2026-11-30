@@ -1354,7 +1354,7 @@ function tick(){if(!ac)return;try{const t=ac.currentTime,o=ac.createOscillator()
 // someone cashed in: the gust matches their cash-in, so it only takes as much as they banked
 function gustHit(amt,who){
   if(mode!=='pot'||pot.busy)return;pot.gustAt=Date.now();
-  if(myShields()>0&&pot.pend>=1)return shieldBlock();
+  if(myShields()>0&&Math.min(pot.pend,amt)>=Math.max(1,S.potCap*0.02))return shieldBlock();
   if(!(amt>0)||amt>=pot.pend-0.5)return windAway(true);
   gustAway(amt,who);
 }
@@ -2034,6 +2034,7 @@ $('toPot').onclick=goPot;
 /* ---------- online play (Supabase) ----------
    Inserted into the game script; uses the game's own functions and state. */
 const CFG = window.ORB_CONFIG || {};
+const PAGE_BUILD = '__BUILD__';   // stamped by the deploy; compared with config.js to spot an old cached page
 let sbc = null, ONLINE = null, realtime = null, memberIds = [], dropsThis = {}, refreshT = 0;
 const photoCache = {};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2184,7 +2185,12 @@ async function checkForUpdate() {
   try {
     const t = await (await fetch('config.js?t=' + Date.now(), { cache: 'no-store' })).text();
     const m = t.match(/build:\s*"([^"]+)"/);
-    if (m && m[1] !== CFG.build && mode === 'pot' && !pot.busy) { try { sessionStorage.setItem('orbSkipTitle', '1'); } catch (e) {} location.reload(); }
+    const mine = PAGE_BUILD.startsWith('__') ? CFG.build : PAGE_BUILD;
+    if (m && m[1] !== mine && mode === 'pot' && !pot.busy) {
+      try { sessionStorage.setItem('orbSkipTitle', '1'); } catch (e) {}
+      // a fresh address so the phone can't hand back its cached copy of the old page
+      const u = new URL(location.href); u.searchParams.set('v', m[1]); location.replace(u.toString());
+    }
   } catch (e) {}
 }
 
@@ -2692,7 +2698,7 @@ function labCashIn(pid) {
   const spill = rang || wasT ? Math.round(pend * 0.3 * 100) / 100 : 0, scoop = h0 < 0.5 && !wasT ? (g.house_tray || 0) : 0;
   g.house_tray = (g.house_tray || 0) - scoop + spill;
   p.banked += pend - spill + scoop; p.base = 0; p.since = labNow();
-  const saved = LAB.players.filter(o => o !== p && o.shields > 0 && labPend(o) >= 1 && pend >= 1 && !LAB.balls.some(b => b.target === o.id && b.status === 'playing'));
+  const saved = LAB.players.filter(o => o !== p && o.shields > 0 && Math.min(labPend(o), pend) >= Math.max(1, LAB.g.cap * 0.02) && !LAB.balls.some(b => b.target === o.id && b.status === 'playing'));
   for (const o of saved) o.shields--;
   for (const o of LAB.players) if (o !== p && !saved.includes(o) && !LAB.balls.some(b => b.target === o.id && b.status === 'playing')) { o.base = Math.max(0, labPend(o) - pend); o.since = labNow(); }
   labEvent('cashed', pid, Math.round(pend * 100) / 100);
