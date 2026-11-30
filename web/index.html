@@ -2244,6 +2244,8 @@ async function netRefresh(first) {
   if (!st.group.ended) ONLINE.endShown = false;
   if (ONLINE.inLobby) {
     if (wasLobby === false) { pot.pend = 0; pot.bank = 0; potClear('none'); if (mode !== 'pot') goPot(); }
+    // someone took everyone back to the lobby: close the old round's results and awards so the lobby shows
+    $('resultsui').classList.remove('show'); if ($('awardui').classList.contains('show')) awardsClose();
     renderLobby(); setTimeout(() => { if (ONLINE && ONLINE.inLobby) renderLobby(); }, 800);
   }
   else {

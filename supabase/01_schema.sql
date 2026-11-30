@@ -838,7 +838,7 @@ begin
          snapshot_done = false, ended_notified = false where id = gid;
   perform public._apply_speed(gid);
   update public.players set banked = 0, final_banked = null, pending_base = 0, pending_since = now(),
-         can_fire = false, inventory = '{}'::jsonb, immune_until = null, streak = 0, ready = false, slot_spins = 0, icon_run = null, icon_run_n = 0, shields = 0, heat = 0, heat_at = null, tilt_until = null
+         can_fire = false, inventory = '{}'::jsonb, immune_until = null, streak = 0, ready = false, slot_spins = 0, icon_run = null, icon_run_n = 0, shields = 0, shield_wear = 0, heat = 0, heat_at = null, tilt_until = null
    where group_id = gid;
   insert into public.events(group_id, kind) values (gid, 'ready');
 end $$;
@@ -849,6 +849,7 @@ declare p public.players; g public.groups;
 begin
   p := public._me();
   select * into g from public.groups where id = p.group_id;
+  if g.started_at is null then return; end if;   -- someone already took everyone back to the lobby
   if g.created_by <> p.id and not coalesce(now() >= g.deadline, false) then
     raise exception 'only the game creator can restart a game that is still running';
   end if;
