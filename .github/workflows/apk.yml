@@ -32,24 +32,20 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      # The real signing key lives in two repo secrets (KEYSTORE_B64, KEYSTORE_PASS). Until they exist, build
-      # with a throwaway key so the pipeline can be tested; phones would have to reinstall once the real key lands.
+      # The signing key lives in two repo secrets (KEYSTORE_B64, KEYSTORE_PASS). Without them, stop: an APK signed
+      # with any other key couldn't update the family's installs and would fail the site's assetlinks check.
       - name: Signing key
         env:
           KS: ${{ secrets.KEYSTORE_B64 }}
           KP: ${{ secrets.KEYSTORE_PASS }}
         run: |
-          if [ -n "$KS" ] && [ -n "$KP" ]; then
-            echo "$KS" | base64 -d > "$RUNNER_TEMP/spamly.p12"
-            echo "KEYSTORE_PASS=$KP" >> "$GITHUB_ENV"
-            echo "SIGNED=real" >> "$GITHUB_ENV"
-          else
-            keytool -genkeypair -storetype PKCS12 -keystore "$RUNNER_TEMP/spamly.p12" -alias spamly -keyalg RSA -keysize 2048 \
-              -validity 10000 -storepass throwaway -keypass throwaway -dname "CN=Spamly Wars test"
-            echo "KEYSTORE_PASS=throwaway" >> "$GITHUB_ENV"
-            echo "SIGNED=throwaway" >> "$GITHUB_ENV"
-            echo "::warning::No signing key secrets yet: this APK is signed with a throwaway test key"
+          if [ -z "$KS" ] || [ -z "$KP" ]; then
+            echo "::error::The KEYSTORE_B64 / KEYSTORE_PASS repo secrets are missing; not building an APK with another key."
+            exit 1
           fi
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/spamly.p12"
+          echo "KEYSTORE_PASS=$KP" >> "$GITHUB_ENV"
+          echo "SIGNED=real" >> "$GITHUB_ENV"
           echo "KEYSTORE_FILE=$RUNNER_TEMP/spamly.p12" >> "$GITHUB_ENV"
 
       - name: Build
