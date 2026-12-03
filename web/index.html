@@ -136,6 +136,9 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
   background:#2a0716f2;border:1px solid #ff6b57;color:#ffd6cf;font:600 14px Rubik,sans-serif;box-shadow:0 0 18px #ff4a3a55;transition:transform .3s ease;pointer-events:none}
 .netbar.show{transform:translate(-50%,0)}.netbar i{width:9px;height:9px;border-radius:50%;background:#ff4a3a;box-shadow:0 0 8px #ff4a3a;animation:bulbchase 1s infinite}
 #notifui{z-index:32}
+.lexp{display:flex;align-items:center;justify-content:center;gap:10px;margin:4px 0 6px;color:#e7d3f3;font:600 15px Rubik,sans-serif}
+.lexp button{width:38px;min-height:38px;padding:0;border-radius:50%;font:700 20px Rubik,sans-serif;margin:0}.lexp b{font:400 22px Bungee,sans-serif;color:#ffd166;min-width:20px;text-align:center}
+.lplayers li.empty .seat{opacity:.45}.lplayers li.empty .ph{background:#2a0a24;color:#ffd16699}
 .awardui{position:fixed;inset:0;z-index:31;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0d0209fa;padding:20px}
 .awardui.show{display:flex}.awardui #aClose{min-width:160px}
 .acard{width:min(340px,88vw);border-radius:26px;padding:26px 20px 24px;text-align:center;background:linear-gradient(#2a0a24,#160412);position:relative;animation:acin .45s cubic-bezier(.2,1.4,.4,1)}
@@ -352,6 +355,7 @@ button.primary:active{transform:translateY(3px);box-shadow:0 0 0 3px #8a4a0c,0 2
   <button id="lgInvite" class="primary">Invite players</button>
   <h2 class="lh">Players</h2>
   <ul id="lgPlayers" class="lplayers"></ul>
+  <div class="lexp">Waiting for <button id="lgExpDn" aria-label="fewer">−</button><b id="lgExp">2</b><button id="lgExpUp" aria-label="more">+</button> players</div>
   <h2 class="lh">Game length</h2>
   <div class="btns" id="lgDur"></div>
   <p id="lgSpeed" class="lsmall"></p>
@@ -1301,6 +1305,16 @@ function settle(c,G){
   }
   pot.coins.push({c,l:h[c]|0,j:(Math.random()-.5)*9,k:(Math.random()-.5)*4,s:Math.random()});h[c]=(h[c]|0)+1;
 }
+// Quietly takes coins off the top when the pile shows more than the pot holds (e.g. back from a ball game, where the
+// pot was banked or drained but the old pile was still on screen). Without this no new coins fall until the pot has
+// grown past the old pile, so the pot looks frozen.
+function potTrim(){
+  const G=potGeo(),target=Math.floor(Math.min(pot.pend,S.potCap)/G.cv);
+  if(pot.count<=target+3)return;
+  pot.coins.sort((a,b)=>a.l-b.l);pot.coins=pot.coins.slice(0,Math.max(0,target));
+  pot.h=[];for(const c of pot.coins)pot.h[c.c]=Math.max(pot.h[c.c]|0,c.l+1);
+  pot.fall=[];pot.count=pot.coins.length;
+}
 function potClear(kind,f){
   const G=potGeo(),pos=c=>[(c.c+.5)*G.cw+c.j,G.ground-c.l*G.ch];
   let take=pot.coins.map(pos).concat(pot.fall.map(f=>[f.x,f.y]));
@@ -1496,6 +1510,7 @@ function cashIn(){
 function potStep(dt){
   const G=potGeo(),now=performance.now()/1000;PGEO=G;
   const frozen=ONLINE&&(ONLINE.inLobby||(ONLINE.group&&ONLINE.group.ended));
+  if(pot.busy){pot.busyT=(pot.busyT||0)+dt;if(pot.busyT>12&&mode==='pot'&&!potRun){pot.busy=false;if(ONLINE)netRefresh().catch(()=>{})}}else pot.busyT=0;
   if(!pot.busy&&!frozen)pot.pend=pot.pend+S.potRate*dt;
   const target=Math.floor(Math.min(pot.pend,S.potCap)/G.cv); // no limit on the pot; the pile tops out at the reference pot and spills
   for(let k=0;k<5&&pot.count<target;k++){pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:G.top-Math.random()*20,vy:60+Math.random()*80,r:Math.random()*6});pot.count++}
@@ -2220,6 +2235,7 @@ async function netRefresh(first) {
     const drop = pot.pend - np, missed = drop > Math.max(1, pot.pend * 0.1, S.potCap * 0.005) && Date.now() - (pot.gustAt || 0) > 10000;
     if (!wasNull && st.group.started && ONLINE.inLobby === false && missed && pot.pend > 3) { if (np < 1) windAway(true); else gustAway(drop); }
     pot.pend = np; pot.bank = Number(st.me.banked);
+    potTrim();
   }
   S.potCap = Number(st.group.cap); S.potRate = Number(st.group.rate) / 3600;
   S.drain = Number(st.group.drain); S.wrongPenalty = Number(st.group.penalty); S.ballChance = 0; if (!LABMODE) S.buffChance = 0.6;
@@ -2527,7 +2543,14 @@ function renderLobby() {
     let bulbs = ''; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; bulbs += '<i class="bulb" style="left:' + (50 + Math.cos(a) * 46).toFixed(1) + '%;top:' + (50 + Math.sin(a) * 46).toFixed(1) + '%;animation-delay:' + (-k * 0.1).toFixed(2) + 's"></i>'; }
     return '<li class="' + (m.ready ? 'ready' : '') + '"><span class="seat">' + bulbs + im + '</span><span class="nm">' + esc(m.name) + (m.id === me.id ? ' (you)' : '') + '</span>' +
       (m.ready ? '<span class="st ok">Ready</span>' : '<span class="st wait">Waiting</span>') + '</li>';
-  }).join('');
+  }).join('') + (() => {
+    // invited but not here yet: an empty seat each
+    let out = ''; for (let k = ONLINE.members.length; k < lobbyExpected(); k++)
+      out += '<li class="empty"><span class="seat"><span class="ph">?</span></span><span class="nm">Invited</span><span class="st wait">Not joined yet</span></li>';
+    return out; })();
+  $('lgExp').textContent = lobbyExpected();
+  $('lgExpDn').disabled = lobbyExpected() <= Math.max(2, ONLINE.members.length);
+  $('lgExpUp').disabled = lobbyExpected() >= 5;
   const dur = Number(g.duration);
   $('lgDur').innerHTML = DURS.map(([m, l]) => '<button data-m="' + m + '" class="' + (m === dur ? 'on' : '') + '"' + (admin ? '' : ' disabled') + '>' + l + '</button>').join('');
   $('lgSpeed').textContent = (admin ? '' : 'Chosen by whoever started the game. ') + 'Pots grow by about ' + fmtN(Number(g.rate) / 60) + ' a minute, with no limit' +
@@ -2538,7 +2561,9 @@ function renderLobby() {
   $('lgReady').textContent = me.ready ? "Ready! (tap to undo)" : "I'm ready";
   $('lgReady').classList.toggle('isready', !!me.ready);
   const waiting = ONLINE.members.filter(m => !m.ready).map(m => m.id === me.id ? 'you' : m.name);
+  const missing = lobbyExpected() - ONLINE.members.length;
   $('lgStatus').textContent = ONLINE.members.length < 2 ? 'Waiting for at least one more player. Send the invite!'
+    : missing > 0 ? 'Waiting for ' + missing + ' more ' + (missing === 1 ? 'player' : 'players') + ' to join' + (waiting.length ? ', and for ' + waiting.join(', ') + ' to be ready' : '') + '. Lower the number above if someone isn\'t coming.'
     : waiting.length ? 'Starts when everyone is ready. Waiting for ' + waiting.join(', ') + '.' : 'Starting…';
   $('lgStart').hidden = !(admin && ONLINE.members.length >= 2);
   // the first time someone reaches a lobby, explain notifications before the phone asks
@@ -2562,6 +2587,10 @@ $('lgLeave').onclick = async e => {
 };
 $('lgMyName').addEventListener('change', async () => { try { await rpc('set_profile', { p_name: $('lgMyName').value, p_photo: null }); netRefresh(); } catch (e) {} });
 $('lgInvite').onclick = () => invite();
+function lobbyExpected() { return Math.min(5, Math.max(2, ONLINE.members.length, Number(ONLINE.group.expected) || 0)); }
+async function setExpected(n) { try { await rpc('set_expected', { p_n: n }); await netRefresh(); } catch (e) { toast('Could not change it', e.message); } }
+$('lgExpDn').onclick = () => setExpected(lobbyExpected() - 1);
+$('lgExpUp').onclick = () => setExpected(lobbyExpected() + 1);
 $('lgPhoto').onclick = () => $('jphoto2').click();
 $('lgNotif').onclick = () => notifAsk();
 $('lgInstall').onclick = () => $('installBtn').onclick();
@@ -2610,6 +2639,7 @@ function cropPhoto(file) {
 }
 const CROP = { close: null, join: null };
 if (/[?&]lab/.test(location.search)) window.__crop = cropPhoto;
+if (/[?&]lab/.test(location.search)) { window.__pot = () => ({ count: pot.count, pend: Math.round(pot.pend), busy: pot.busy, target: Math.floor(Math.min(pot.pend, S.potCap) / potGeo().cv) }); window.__potHack = (pend, busy, trim) => { pot.pend = pend; if (busy != null) pot.busy = busy; if (trim) potTrim(); }; }
 if (/[?&]lab/.test(location.search)) window.__icons = () => pot.icons.map(i => ({ n: i.n, x: Math.round(i.x), y: Math.round(i.y), vx: Math.round(i.vx || 0), vy: Math.round(i.vy || 0), vr: +(i.vr || 0).toFixed(2), rest: i.rest, surf: Math.round(pileSurf(i.x) - i.size * 0.3) }));
 
 async function uploadMyPhoto(blob) {
@@ -2638,6 +2668,7 @@ async function doJoin(create) {
 
 /* ----- invite, notifications, results ----- */
 async function invite() {
+  if (ONLINE && ONLINE.inLobby && lobbyExpected() <= ONLINE.members.length && ONLINE.members.length < 5) setExpected(ONLINE.members.length + 1);
   const url = location.origin + location.pathname + '?join=' + ONLINE.group.code;
   const text = 'Join our game of Spamly Wars. Code ' + ONLINE.group.code;
   if (navigator.share) { try { await navigator.share({ title: 'Spamly Wars', text, url }); return; } catch (e) {} }
@@ -2938,10 +2969,11 @@ const LABRPC = {
       me: { id: 'me', name: me.name, photo: me.photo, banked: Math.round(me.banked), pending: Math.round(labPend(me) * 100) / 100, inventory: me.inventory, can_fire: me.can_fire, ready: me.ready, slot_spins: me.slot || 0, shields: me.shields || 0, shield_wear: Math.round((me.wear || 0) / (LAB.g.cap * 0.1) * 100) / 100, heat: Math.round(labHeat(me) * 1000) / 1000, cool_secs: labCool(), seat: labSeat(), tilt: labBell(), tilt_left: labTiltLeft(me) },
       group: { id: 'lab', name: g.name, code: g.code, deadline: g.deadline ? new Date(g.deadline).toISOString() : null, started: !!g.started_at, duration: g.duration,
         truce: g.truce, truce_at: g.truce_at ? new Date(g.truce_at).toISOString() : null, truce_rate: g.truce_rate, stuck_hours: g.stuck_hours, quiet: g.quiet,
-        ended: labEnded(), rate: g.rate, cap: g.cap, drain: g.drain, penalty: g.penalty, is_admin: true, house_tray: Math.round(g.house_tray || 0) },
+        ended: labEnded(), rate: g.rate, cap: g.cap, drain: g.drain, penalty: g.penalty, is_admin: true, house_tray: Math.round(g.house_tray || 0), expected: g.expected || null },
       duel: labDuelState('me'), members: LAB.players.map(p => ({ id: p.id, name: p.name, photo: p.photo, ready: p.ready, heat: Math.round(labHeat(p) * 100) / 100, hot: labHot(p) })) };
   },
-  set_ready({ p_ready }) { if (LAB.g.started_at) return { started: true }; labP('me').ready = p_ready !== false; if (LAB.players.length >= 2 && LAB.players.every(p => p.ready)) { labStart(); return { started: true }; } return { started: false }; },
+  set_expected({ p_n }) { if (LAB.g.started_at) return; const n = LAB.players.length; LAB.g.expected = Math.min(5, Math.max(n, p_n || n)); if (n >= 2 && n >= LAB.g.expected && LAB.players.every(p => p.ready)) labStart(); },
+  set_ready({ p_ready }) { if (LAB.g.started_at) return { started: true }; labP('me').ready = p_ready !== false; if (LAB.players.length >= Math.max(2, LAB.g.expected || 2) && LAB.players.every(p => p.ready)) { labStart(); return { started: true }; } return { started: false }; },
   start_now() { labStart(); },
   set_duration({ p_minutes }) { LAB.g.duration = Math.max(5, Math.min(86400, p_minutes)); labSpeed(); labP('me').ready = false; },
   reset_to_lobby() { labReset(); },

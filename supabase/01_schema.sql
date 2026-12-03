@@ -89,6 +89,7 @@ alter table public.players add column if not exists icon_run text;
 alter table public.players add column if not exists icon_run_n int not null default 0;
 -- shields from the slot machine: each one saves your pot once when someone else cashes in
 alter table public.players add column if not exists shields int not null default 0;
+alter table public.groups add column if not exists expected int;   -- how many players the lobby waits for before starting
 alter table public.players add column if not exists shield_wear numeric not null default 0;   -- gust damage the current shield has soaked up
 -- heat: every cash-in adds 1, and it cools off over time. 1.5+ puts you in the hot seat, 2.5+ tilts your machine
 alter table public.players add column if not exists heat numeric not null default 0;
@@ -233,6 +234,23 @@ begin
   insert into public.events(group_id, kind) values (gid, 'started');
 end $$;
 
+-- the lobby waits for this many players (anyone in the lobby can change it: whoever sent the invite knows best)
+create or replace function public.set_expected(p_n int) returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.players; g public.groups; n int;
+begin
+  p := public._me();
+  select * into g from public.groups where id = p.group_id;
+  if g.started_at is not null then return; end if;
+  select count(*) into n from public.players where group_id = g.id;
+  update public.groups set expected = least(5, greatest(n, coalesce(p_n, n))) where id = g.id;
+  insert into public.events(group_id, kind, actor) values (g.id, 'ready', p.id);
+  -- lowering the number can mean everyone here is ready to go
+  if n >= 2 and n >= least(5, greatest(n, coalesce(p_n, n))) and not exists(select 1 from public.players where group_id = g.id and not ready) then
+    perform public._start(g.id);
+  end if;
+end $$;
+
 create or replace function public.set_ready(p_ready boolean) returns json
 language plpgsql security definer set search_path = public as $$
 declare p public.players; g public.groups;
@@ -242,7 +260,8 @@ begin
   if g.started_at is not null then return json_build_object('started', true); end if;
   update public.players set ready = coalesce(p_ready, true) where id = p.id;
   insert into public.events(group_id, kind, actor) values (g.id, 'ready', p.id);
-  if (select count(*) from public.players where group_id = g.id) >= 2
+  -- starts by itself once everyone is ready AND everyone invited has joined (the host can still start early)
+  if (select count(*) from public.players where group_id = g.id) >= greatest(2, coalesce(g.expected, 2))
      and not exists(select 1 from public.players where group_id = g.id and not ready) then
     perform public._start(g.id);
     return json_build_object('started', true);
@@ -440,7 +459,7 @@ begin
       'truce_at', g.truce_at, 'truce_rate', g.truce_rate,
       'stuck_hours', g.stuck_hours, 'quiet', g.quiet_start <> g.quiet_end,
       'ended', coalesce(now() >= g.deadline, false), 'rate', g.pot_rate, 'cap', g.pot_cap,
-      'drain', g.drain_per_sec, 'penalty', g.wrong_penalty, 'is_admin', g.created_by = p.id, 'house_tray', round(g.house_tray)),
+      'drain', g.drain_per_sec, 'penalty', g.wrong_penalty, 'is_admin', g.created_by = p.id, 'house_tray', round(g.house_tray), 'expected', g.expected),
     'duel', public._my_duel(p.id),
     'members', (select json_agg(json_build_object('id', m.id, 'name', m.name, 'photo', m.photo_path, 'ready', m.ready, 'heat', round(public._heat(m, g), 2), 'hot', public._hot(m, g)) order by m.joined_at)
                 from public.players m where m.group_id = g.id));
@@ -939,7 +958,7 @@ update public.groups set wild_hours = 0.25 where wild_hours = 6;
 revoke all on all tables in schema public from anon, authenticated;
 grant select on public.events to authenticated;
 revoke execute on all functions in schema public from public, anon;
-grant execute on function public.awards(), public.create_group(text, text, int), public.set_ready(boolean), public.start_now(), public.set_duration(int), public.reset_to_lobby(), public.duel_respond(boolean), public.duel_tap(), public.tap_icon(text, int), public.slot_spin(), public.join_group(text, text), public.leave_group(),
+grant execute on function public.awards(), public.set_expected(int), public.create_group(text, text, int), public.set_ready(boolean), public.start_now(), public.set_duration(int), public.reset_to_lobby(), public.duel_respond(boolean), public.duel_tap(), public.tap_icon(text, int), public.slot_spin(), public.join_group(text, text), public.leave_group(),
   public.set_profile(text, text), public.save_push(text, text, text), public.my_state(), public.cash_in(),
   public.finish_ball(uuid, numeric, int, numeric, jsonb), public.fire(uuid[], text, numeric), public.results(),
   public.admin_settings(jsonb), public._my_group() to authenticated;
