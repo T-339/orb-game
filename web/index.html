@@ -1241,7 +1241,7 @@ $('removeTile').onclick=()=>{tile=null;saveTile();flash('Tile removed')};
 let potRun=null;
 const pot={gone:[],flo:[],news:[],icons:[],drops:[],dribT:0,iconT:2,pend:0,bank:0,coins:[],fall:[],flying:[],h:[],count:0,wind:0,busy:false,tw:[],saveT:0};
 try{const sv=JSON.parse(localStorage.getItem('orbPot')||'null');
-  if(sv){pot.bank=sv.bank||0;pot.shields=sv.shields||0;pot.pend=(sv.pend||0)+S.potRate*Math.max(0,(Date.now()-(sv.t||Date.now()))/1000)}}catch(e){}
+  if(sv&&!(window.ORB_CONFIG&&window.ORB_CONFIG.url)){pot.bank=sv.bank||0;pot.shields=sv.shields||0;pot.pend=(sv.pend||0)+S.potRate*Math.max(0,(Date.now()-(sv.t||Date.now()))/1000)}}catch(e){}
 function savePot(){try{localStorage.setItem('orbPot',JSON.stringify({bank:pot.bank,pend:pot.pend,shields:pot.shields||0,t:Date.now()}))}catch(e){}}
 const SLOPE=3;
 const SPR={};
@@ -1276,7 +1276,8 @@ function fmtN(v,dec){v=Number(v)||0;const a=Math.abs(v),sg=v<0?'-':'';
   if(a<10000)return sg+(dec&&a<1000?a.toFixed(1):Math.floor(a).toLocaleString());
   for(const[u,d]of[['t',1e12],['b',1e9],['m',1e6],['k',1e3]])if(a>=d){const x=a/d;return sg+(x<10?x.toFixed(2):x<100?x.toFixed(1):Math.floor(x))+u}
   return sg+Math.floor(a)}
-function potGeo(){const cw=16,ch=6,n=Math.max(8,Math.ceil(W/cw)),area=n*n*(SLOPE+1)/4,ground=H-250;return{cw,ch,n,ground,shelf:ground+10,lip:ground+46,top:Math.max(190,H*0.24),cv:S.potCap/(area*1.15)}}
+function pileCap(){return Math.min(S.potCap,(S.potRate||0)*900)||S.potCap}
+function potGeo(){const cw=16,ch=6,n=Math.max(8,Math.ceil(W/cw)),area=n*n*(SLOPE+1)/4,ground=H-250;return{cw,ch,n,ground,shelf:ground+10,lip:ground+46,top:Math.max(190,H*0.24),cv:pileCap()/(area*1.15)}}
 function gauss(){return(Math.random()+Math.random()+Math.random()-1.5)/1.5}
 function potLive(){
   const used=E('drain')*(1+pot.bank/(S.potCap*10))*(performance.now()-t0)/1000+penalty,fromPend=Math.min(potRun.pend,used);
@@ -1309,7 +1310,7 @@ function settle(c,G){
 // pot was banked or drained but the old pile was still on screen). Without this no new coins fall until the pot has
 // grown past the old pile, so the pot looks frozen.
 function potTrim(){
-  const G=potGeo(),target=Math.floor(Math.min(pot.pend,S.potCap)/G.cv);
+  const G=potGeo(),target=Math.floor(Math.min(pot.pend,pileCap())/G.cv);
   if(pot.count<=target+3)return;
   pot.coins.sort((a,b)=>a.l-b.l);pot.coins=pot.coins.slice(0,Math.max(0,target));
   pot.h=[];for(const c of pot.coins)pot.h[c.c]=Math.max(pot.h[c.c]|0,c.l+1);
@@ -1512,9 +1513,9 @@ function potStep(dt){
   const frozen=ONLINE&&(ONLINE.inLobby||(ONLINE.group&&ONLINE.group.ended));
   if(pot.busy){pot.busyT=(pot.busyT||0)+dt;if(pot.busyT>12&&mode==='pot'&&!potRun){pot.busy=false;if(ONLINE)netRefresh().catch(()=>{})}}else pot.busyT=0;
   if(!pot.busy&&!frozen)pot.pend=pot.pend+S.potRate*dt;
-  const target=Math.floor(Math.min(pot.pend,S.potCap)/G.cv); // no limit on the pot; the pile tops out at the reference pot and spills
+  const target=Math.floor(Math.min(pot.pend,pileCap())/G.cv); // no limit on the pot; the pile tops out at the reference pot and spills
   for(let k=0;k<5&&pot.count<target;k++){pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:G.top-Math.random()*20,vy:60+Math.random()*80,r:Math.random()*6});pot.count++}
-  if(pot.pend>=S.potCap&&!pot.busy&&!frozen&&Math.random()<dt*7)pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:G.top,vy:80,r:0});
+  if(pot.pend>=pileCap()&&!pot.busy&&!frozen&&Math.random()<dt*7)pot.fall.push({x:W/2+gauss()*G.cw*1.5,y:G.top,vy:80,r:0});
   // random icons tumble in from the sides and land on the pile
   pot.iconT-=dt;
   if(pot.iconT<=0&&!pot.busy&&!frozen&&pot.coins.length>8&&!$('slotui').classList.contains('show')){
@@ -1625,7 +1626,7 @@ function potDraw(){
   const gl=ctx.createRadialGradient(W/2,G.ground,10,W/2,G.ground,Math.max(90,pileH*1.7+70));gl.addColorStop(0,'#ffd16666');gl.addColorStop(1,'#ffd16600');
   ctx.fillStyle=gl;ctx.fillRect(0,0,W,H);
   // a faint guide line from the score down to the pile
-  if(!pot.busy&&pot.pend<S.potCap){ctx.strokeStyle='#ffd16633';ctx.setLineDash([3,9]);ctx.lineDashOffset=-now*40;ctx.beginPath();ctx.moveTo(W/2,G.top-30);ctx.lineTo(W/2,G.ground-pileH-10);ctx.stroke();ctx.setLineDash([])}
+  if(!pot.busy&&pot.pend<pileCap()){ctx.strokeStyle='#ffd16633';ctx.setLineDash([3,9]);ctx.lineDashOffset=-now*40;ctx.beginPath();ctx.moveTo(W/2,G.top-30);ctx.lineTo(W/2,G.ground-pileH-10);ctx.stroke();ctx.setLineDash([])}
   // notices, faint in the background behind the coins
   // the coin-pusher shelf: back wall with a sliding pusher, the deck, and the front lip
   // seen head-on and slightly from above: coming forward, the pusher drops lower on screen, grows a little,
@@ -2639,7 +2640,7 @@ function cropPhoto(file) {
 }
 const CROP = { close: null, join: null };
 if (/[?&]lab/.test(location.search)) window.__crop = cropPhoto;
-if (/[?&]lab/.test(location.search)) { window.__pot = () => ({ count: pot.count, pend: Math.round(pot.pend), busy: pot.busy, target: Math.floor(Math.min(pot.pend, S.potCap) / potGeo().cv) }); window.__potHack = (pend, busy, trim) => { pot.pend = pend; if (busy != null) pot.busy = busy; if (trim) potTrim(); }; }
+if (/[?&]lab/.test(location.search)) { window.__pot = () => ({ count: pot.count, pend: Math.round(pot.pend), busy: pot.busy, target: Math.floor(Math.min(pot.pend, pileCap()) / potGeo().cv) }); window.__potHack = (pend, busy, trim) => { pot.pend = pend; if (busy != null) pot.busy = busy; if (trim) potTrim(); }; }
 if (/[?&]lab/.test(location.search)) window.__icons = () => pot.icons.map(i => ({ n: i.n, x: Math.round(i.x), y: Math.round(i.y), vx: Math.round(i.vx || 0), vy: Math.round(i.vy || 0), vr: +(i.vr || 0).toFixed(2), rest: i.rest, surf: Math.round(pileSurf(i.x) - i.size * 0.3) }));
 
 async function uploadMyPhoto(blob) {
