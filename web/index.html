@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" style="background:#1a0716">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
@@ -2173,6 +2173,8 @@ $('toPot').onclick=goPot;
 /* ---------- online play (Supabase) ----------
    Inserted into the game script; uses the game's own functions and state. */
 const CFG = window.ORB_CONFIG || {};
+// the service worker keeps a copy of the game for when the signal is poor (and handles notifications)
+if ('serviceWorker' in navigator && !/[?&]lab/.test(location.search)) navigator.serviceWorker.register('sw.js').catch(() => {});
 const PAGE_BUILD = '__BUILD__';   // stamped by the deploy; compared with config.js to spot an old cached page
 let sbc = null, ONLINE = null, realtime = null, memberIds = [], dropsThis = {}, refreshT = 0;
 const photoCache = {};
@@ -2332,7 +2334,9 @@ async function checkForUpdate() {
     if (m && m[1] !== mine && mode === 'pot' && !pot.busy) {
       try { sessionStorage.setItem('orbSkipTitle', '1'); } catch (e) {}
       // a fresh address so the phone can't hand back its cached copy of the old page
-      const u = new URL(location.href); u.searchParams.set('v', m[1]); location.replace(u.toString());
+      // fetch the new page first, so the switch is instant and never strands anyone on a blank page
+      const u = new URL(location.href); u.searchParams.set('v', m[1]);
+      fetch(u.toString(), { cache: 'reload' }).then(r => { if (r.ok && mode === 'pot' && !pot.busy) location.replace(u.toString()); }).catch(() => {});
     }
   } catch (e) {}
 }
