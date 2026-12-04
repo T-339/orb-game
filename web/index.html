@@ -138,9 +138,9 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
 #notifui{z-index:32}
 #cashin{position:relative;isolation:isolate;overflow:hidden}
 #cashin.sword::before{content:'';position:absolute;left:50%;top:50%;width:64%;aspect-ratio:1;transform:translate(-50%,-50%) rotate(45deg);
-  background:url(sprites/icon_sword.png) center/contain no-repeat;opacity:.3;z-index:-1;pointer-events:none}
+  background:url(sprites/icon_sword.png) center/contain no-repeat;opacity:var(--swo,.3);z-index:-1;pointer-events:none}
 #cashin.sword.flare::before{animation:swordflare 1.6s ease-out}
-@keyframes swordflare{0%{opacity:1;filter:brightness(1.8)}100%{opacity:.3;filter:none}}
+@keyframes swordflare{0%{opacity:1;filter:brightness(1.8)}100%{opacity:var(--swo,.3);filter:none}}
 .titleui .orb{position:relative}.titleui .orb canvas{position:absolute;left:50%;top:48.6%;width:61%;height:61%;transform:translate(-50%,-50%);border-radius:50%;mix-blend-mode:hard-light;pointer-events:none}
 .lmycard{display:flex;gap:12px;align-items:center;margin:6px 0 10px;padding:10px;border-radius:16px;background:#ffffff0d}
 .lmycard img{width:72px;height:72px;border-radius:14px;flex:none}.lmycard div{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
@@ -1348,7 +1348,10 @@ function orbFaceDraw(ts) {
   cv.getContext('2d').putImageData(ORBF.out, 0, 0);
 }
 function orbFaceStart() { if (!ORBF.raf) ORBF.raf = requestAnimationFrame(orbFaceDraw); }
-function mySword(){return ONLINE&&ONLINE.me?(ONLINE.me.sword|0):0}
+// the sword runs out: the server says how long is left, and the button's blade fades with it
+const SW={end:0,total:1};
+function swordSet(left,total){SW.end=Date.now()+Math.max(0,Number(left)||0)*1000;SW.total=Math.max(1,Number(total)||1)}
+function mySword(){return ONLINE&&ONLINE.me&&(ONLINE.me.sword|0)>0&&SW.end>Date.now()?1:0}
 function myShields(){return ONLINE&&ONLINE.me?(ONLINE.me.shields|0):(pot.shields|0)}
 function clang(){
   if(!ac)return;
@@ -1524,7 +1527,7 @@ async function iconCollected(n,v,triple){
   if(ONLINE){
     try{const r=await rpc('tap_icon',{p_icon:n,p_pile:pot.icons.length});
       if(r.banked!=null)pot.bank=Number(r.banked);
-      if(r.sword>0&&ONLINE.me&&!(ONLINE.me.sword>0)){ONLINE.me.sword=1;swordGot()}
+      if(r.sword>0&&ONLINE.me&&!mySword()){ONLINE.me.sword=1;swordSet(r.sword_left,r.sword_total);swordGot()}
       if(r.slot_spins>0)openSlot(r.slot_spins);
     }catch(e){}
   }else{
@@ -1712,7 +1715,10 @@ function potDraw(){
      x.shadowBlur=0;x.globalAlpha=0.5;x.font='700 16px Rubik,sans-serif';x.fillText('B A N K E D',cw/2,chh*0.6-fs*0.62);
      bankImg.key=key;bankImg.w=cw;bankImg.h=chh}
    ctx.drawImage(bankImg.c,0,by-bankImg.h*0.6,bankImg.w,bankImg.h)}
-  $('cashin').classList.toggle('sword',mySword()>0);
+  {const b=$('cashin'),on=mySword()>0;b.classList.toggle('sword',on);
+   if(on){const left=(SW.end-Date.now())/1000,f=Math.min(1,left/SW.total);
+     // full strength when fresh, fading as it runs down, flickering in its last minute
+     let o=0.1+0.25*Math.sqrt(f);if(left<60)o*=0.55+0.45*Math.abs(Math.sin(now*(6+(60-left)/6)));b.style.setProperty('--swo',o.toFixed(3))}}
   // shields: one big, faint shield in the background with the count inside; it flares when it blocks a gust
   {const n=myShields(),fx=Math.max(0,pot.shieldFx||0);
    if((n>0||fx>0)&&SPR.icon_shield){const sz=Math.min(W*0.58,(G.ground-G.top)*0.58,265),sx=W/2,sy=G.top+(G.ground-G.top)*0.52+Math.sin(now*0.8)*3;
@@ -2329,6 +2335,7 @@ async function netRefresh(first) {
   const wasNull = !ONLINE;
   ONLINE = ONLINE || {};
   Object.assign(ONLINE, { me: st.me, group: st.group, members: st.members, canFire: st.me.can_fire });
+  if (st.me.sword > 0) swordSet(st.me.sword_left, st.me.sword_total); else SW.end = 0;
   ONLINE.heatAt = Date.now(); if (st.me.heat != null) { heatSet(st.me.heat, st.me.cool_secs); heatRules(st.me); }
   $('joinui').classList.remove('show');
   // server values drive the pot; if it dropped since we last looked, someone cashed in
@@ -2972,6 +2979,7 @@ function labInit() {
 function labSpeed() { const g = LAB.g, d = g.duration / 60, r = Math.max(1000 / Math.max(d / 21, 0.5 / 60), 144000); g.rate = Math.round(r * 100) / 100; g.cap = Math.round(r * Math.max(d / 21, 0.5 / 60)); g.drain = Math.round(15 * g.cap / 10) / 100; g.penalty = Math.round(50 * g.cap / 1000); g.stuck = Math.round(200 * g.cap / 1000); g.wild_hours = Math.max(1 / 60, d / 672); g.stuck_hours = Math.max(1 / 60, d / 14); g.immune_hours = Math.max(1 / 60, d / 56); g.quiet = d >= 24; }
 const labP = id => LAB.players.find(p => p.id === id);
 const labEnded = () => !!(LAB.g.deadline && labNow() >= LAB.g.deadline);
+const labDeadline = () => LAB.g.deadline || labNow();
 function labPend(p) {
   const g = LAB.g; if (!g.started_at) return 0;
   const hrs = Math.max(0, (Math.min(labNow(), g.deadline) - p.since) / 3.6e6), others = LAB.players.filter(o => o !== p);
@@ -3042,7 +3050,7 @@ function labCashIn(pid) {
     if (tv < t) { broke = Math.round(Math.min(t, p.banked * 0.25)); p.banked = Math.max(0, p.banked - broke); labEvent('truce_broken', pid); } else { won = Math.round(tv); p.banked += won; labEvent('truce_over', pid); }
   }
   const b = LAB.balls.find(b => b.target === pid && b.status === 'waiting');
-  if (b && p.sword > 0) { b.status = 'solved'; p.sword = 0; p.banked += Math.round(pend / 2); p.base = 0; p.since = labNow(); p.can_fire = true; p.heat = 0; p.tilt = 0;
+  if (b && p.sword > 0 && labNow() < (p.swordUntil || 0)) { b.status = 'solved'; p.sword = 0; p.banked += Math.round(pend / 2); p.base = 0; p.since = labNow(); p.can_fire = true; p.heat = 0; p.tilt = 0;
     p.immune = Math.max(p.immune || 0, labNow() + Math.max(10, g.duration * 60 / 56) * 1000); labEvent('parried', pid);
     return { caught: true, parried: true, ball_id: b.id, modifier: b.modifier, lost: Math.round(pend / 2), banked: Math.round(p.banked), broke_truce: broke, won_truce: won }; }
   if (b) { b.status = 'playing'; b.opened = labNow(); p.base = pend / 2; p.since = labNow(); labEvent('caught', pid);
@@ -3089,7 +3097,7 @@ const LABRPC = {
     const me = labP('me'), g = LAB.g; labDuelExpire();
     if (g.deadline && labNow() > g.deadline + 15 * 60000) labReset();
     return { in_game: true, now: new Date().toISOString(),
-      me: { id: 'me', name: me.name, photo: me.photo, avatar: me.avatar, sword: me.sword || 0, banked: Math.round(me.banked), pending: Math.round(labPend(me) * 100) / 100, inventory: me.inventory, can_fire: me.can_fire, ready: me.ready, slot_spins: me.slot || 0, shields: me.shields || 0, shield_wear: Math.round((me.wear || 0) / (LAB.g.cap * 0.1) * 100) / 100, heat: Math.round(labHeat(me) * 1000) / 1000, cool_secs: labCool(), seat: labSeat(), tilt: labBell(), tilt_left: labTiltLeft(me) },
+      me: { id: 'me', name: me.name, photo: me.photo, avatar: me.avatar, sword: me.sword && labNow() < (me.swordUntil || 0) ? 1 : 0, sword_left: Math.max(0, Math.round(((me.swordUntil || 0) - labNow()) / 1000)), sword_total: Math.round(((me.swordUntil || 0) - (me.swordAt || 0)) / 1000), banked: Math.round(me.banked), pending: Math.round(labPend(me) * 100) / 100, inventory: me.inventory, can_fire: me.can_fire, ready: me.ready, slot_spins: me.slot || 0, shields: me.shields || 0, shield_wear: Math.round((me.wear || 0) / (LAB.g.cap * 0.1) * 100) / 100, heat: Math.round(labHeat(me) * 1000) / 1000, cool_secs: labCool(), seat: labSeat(), tilt: labBell(), tilt_left: labTiltLeft(me) },
       group: { id: 'lab', name: g.name, code: g.code, deadline: g.deadline ? new Date(g.deadline).toISOString() : null, started: !!g.started_at, duration: g.duration,
         truce: g.truce, truce_at: g.truce_at ? new Date(g.truce_at).toISOString() : null, truce_rate: g.truce_rate, stuck_hours: g.stuck_hours, quiet: g.quiet,
         ended: labEnded(), rate: g.rate, cap: g.cap, drain: g.drain, penalty: g.penalty, is_admin: true, house_tray: Math.round(g.house_tray || 0), expected: g.expected || null },
@@ -3131,8 +3139,9 @@ const LABRPC = {
     const triple = p.runN >= 3; if (triple) { v += 1000; p.runK = null; p.runN = 0; }
     p.banked += v; p.iconAt = labNow();
     if (!p.slot && Math.random() < (LAB.opts.slotChance ?? 1 / 14)) p.slot = Math.max(1, Math.min(9, p_pile || 0));
-    if (triple && p.avatar && p_icon === avIcon(p.avatar) && !p.sword) { p.sword = 1; labEvent('sword_won', 'me'); }
-    return { points: v, slot_spins: p.slot, banked: Math.round(p.banked), triple, sword: p.sword || 0 };
+    if (p.sword && labNow() > (p.swordUntil || 0)) p.sword = 0;
+    if (triple && p.avatar && p_icon === avIcon(p.avatar) && !p.sword) { p.sword = 1; p.swordAt = labNow(); p.swordUntil = labNow() + Math.max(300000, (labDeadline() - labNow()) * 0.1); labEvent('sword_won', 'me'); }
+    return { points: v, slot_spins: p.slot, banked: Math.round(p.banked), triple, sword: p.sword || 0, sword_left: Math.max(0, Math.round(((p.swordUntil || 0) - labNow()) / 1000)), sword_total: Math.round(((p.swordUntil || 0) - (p.swordAt || 0)) / 1000) };
   },
   slot_spin() {
     const p = labP('me'); if (!(p.slot > 0)) throw new Error('no spins left'); if (labEnded()) { p.slot = 0; throw new Error('the round is over'); }
@@ -3292,8 +3301,8 @@ const LABJUMPS = [
   ['Quickdraw: bot challenges you', async () => { labEnsureStarted(); await labGoPot(); const me = labP('me'); LAB.duels.push({ id: 'duel' + Math.random().toString(36).slice(2), challenger: 'bot1', target: 'me', prize: Math.max(50, Math.round((labP('bot1').banked + me.banked) / 4)), status: 'pending', created: labNow() }); labEvent('duel', 'bot1'); }],
   ['Quickdraw: you challenge a bot', async () => { labEnsureStarted(); labCloseAll(); const me = labP('me'); me.can_fire = true; me.inventory.quickdraw = 1; await netRefresh(); openPeg('quickdraw'); }],
   ['Slot machine', async () => { labEnsureStarted(); await labGoPot(); labP('me').slot = Math.max(3, Math.min(9, pot.icons.length || 5)); await netRefresh(); }],
-  ['Give me a sword', async () => { labEnsureStarted(); labP('me').sword = 1; await labGoPot(); await netRefresh(); }],
-  ['Sword parries a catch', async () => { labEnsureStarted(); labP('me').sword = 1; labMyBall(null, 'waiting'); const me = labP('me'); me.base = Math.max(me.base, LAB.g.cap * 0.6); me.since = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 900); }],
+  ['Give me a sword', async () => { labEnsureStarted(); const me = labP('me'); me.sword = 1; me.swordAt = labNow(); me.swordUntil = labNow() + Math.max(300000, (labDeadline() - labNow()) * 0.1); await labGoPot(); await netRefresh(); }],
+  ['Sword parries a catch', async () => { labEnsureStarted(); labP('me').sword = 1; labP('me').swordAt = labNow(); labP('me').swordUntil = labNow() + 3600000; labMyBall(null, 'waiting'); const me = labP('me'); me.base = Math.max(me.base, LAB.g.cap * 0.6); me.since = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 900); }],
   ['Choose your card', async () => { labEnsureStarted(); await netRefresh(); avPick(); }],
   ['Give me a shield', async () => { labEnsureStarted(); labP('me').shields = (labP('me').shields || 0) + 1; await labGoPot(); await netRefresh(); }],
   ['Shield blocks a cash-in', async () => { labEnsureStarted(); const me = labP('me'); me.shields = Math.max(1, me.shields || 0); me.base = Math.max(me.base, LAB.g.cap * 0.5); me.since = labNow(); await labGoPot(); await netRefresh(); const b = labP('bot1'); b.base = 100; setTimeout(() => labCashIn('bot1'), 600); }],

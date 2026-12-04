@@ -91,7 +91,9 @@ alter table public.players add column if not exists icon_run_n int not null defa
 alter table public.players add column if not exists shields int not null default 0;
 alter table public.groups add column if not exists expected int;
 alter table public.players add column if not exists avatar text;            -- card avatar, e.g. 'K_heart' (unique within a game)
-alter table public.players add column if not exists sword int not null default 0;   -- 0 or 1: parries the next catch   -- how many players the lobby waits for before starting
+alter table public.players add column if not exists sword int not null default 0;   -- 0 or 1: parries the next catch
+alter table public.players add column if not exists sword_at timestamptz;      -- when the sword was earned
+alter table public.players add column if not exists sword_until timestamptz;   -- and when it runs out   -- how many players the lobby waits for before starting
 alter table public.players add column if not exists shield_wear numeric not null default 0;   -- gust damage the current shield has soaked up
 -- heat: every cash-in adds 1, and it cools off over time. 1.5+ puts you in the hot seat, 2.5+ tilts your machine
 alter table public.players add column if not exists heat numeric not null default 0;
@@ -197,6 +199,11 @@ create or replace function public._free_avatar(gid uuid) returns text language s
    where not exists(select 1 from public.players p where p.group_id = gid and p.avatar = r || '_' || s)
    order by random() limit 1
 $$;
+-- a sword only lasts 10% of the time left in the game (at least 5 minutes), so it can't be saved up for a huge haul
+create or replace function public._has_sword(p public.players) returns boolean language sql stable as $$
+  select p.sword > 0 and coalesce(p.sword_until > now(), false)
+$$;
+
 create or replace function public.set_avatar(p_avatar text) returns void
 language plpgsql security definer set search_path = public as $$
 declare p public.players;
@@ -479,7 +486,9 @@ begin
   return json_build_object(
     'in_game', true,
     'now', now(),
-    'me', json_build_object('id', p.id, 'name', p.name, 'photo', p.photo_path, 'avatar', p.avatar, 'sword', p.sword,
+    'me', json_build_object('id', p.id, 'name', p.name, 'photo', p.photo_path, 'avatar', p.avatar,
+      'sword', case when public._has_sword(p) then 1 else 0 end, 'sword_left', case when public._has_sword(p) then round(extract(epoch from p.sword_until - now())) else 0 end,
+      'sword_total', case when public._has_sword(p) then round(extract(epoch from p.sword_until - p.sword_at)) else 0 end,
       'banked', round(p.banked), 'pending', round(public._pending(p, g), 2),
       'inventory', p.inventory, 'can_fire', p.can_fire, 'ready', p.ready, 'slot_spins', p.slot_spins, 'shields', p.shields, 'shield_wear', round(p.shield_wear / greatest(1, g.pot_cap * 0.1), 2),
       'heat', round(public._heat(p, g), 3), 'cool_secs', public._cool_secs(g), 'seat', public._heat_seat(g), 'tilt', public._heat_tilt(g),
@@ -550,7 +559,7 @@ begin
     select * into p from public.players where id = p.id;
   end if;
   select * into b from public.balls where target = p.id and status = 'waiting' order by created_at limit 1 for update;
-  if found and p.sword > 0 then
+  if found and public._has_sword(p) then
     -- the sword parries: half the pot is still lost, the other half is banked on the spot, no ball game,
     -- and you go straight to the Peggle board (with the usual breather afterwards)
     update public.balls set status = 'solved', opened_at = now(), finished_at = now() where id = b.id;
@@ -956,15 +965,17 @@ begin
     icon_run = case when triple then null else p_icon end, icon_run_n = case when triple then 0 else run end where id = p.id;
   if triple then insert into public.events(group_id, kind, actor, amount) values (g.id, 'jackpot', p.id, v); end if;
   -- three of your own avatar's suit earns a sword (you can only hold one)
-  if triple and p.avatar is not null and p_icon = public._avatar_icon(p.avatar) and p.sword = 0 then
-    update public.players set sword = 1 where id = p.id;
+  if triple and p.avatar is not null and p_icon = public._avatar_icon(p.avatar) and not public._has_sword(p) then
+    update public.players set sword = 1, sword_at = now(),
+           sword_until = now() + greatest(interval '5 minutes', (g.deadline - now()) * 0.1) where id = p.id;
     insert into public.events(group_id, kind, actor) values (g.id, 'sword_won', p.id);
   end if;
   if p.slot_spins = 0 and random() < 1.0 / 14 then
     update public.players set slot_spins = greatest(1, least(9, coalesce(p_pile, 0))) where id = p.id;
   end if;
   select * into p from public.players where id = p.id;
-  return json_build_object('points', v, 'slot_spins', p.slot_spins, 'banked', round(p.banked), 'run', case when triple then 3 else run end, 'triple', triple, 'sword', p.sword);
+  return json_build_object('points', v, 'slot_spins', p.slot_spins, 'banked', round(p.banked), 'run', case when triple then 3 else run end, 'triple', triple, 'sword', case when public._has_sword(p) then 1 else 0 end,
+                           'sword_left', greatest(0, round(extract(epoch from p.sword_until - now()))), 'sword_total', round(extract(epoch from p.sword_until - p.sword_at)));
 end $$;
 
 create or replace function public.slot_spin() returns json
@@ -1030,3 +1041,7 @@ do $$ declare r record; begin
     update public.players set avatar = public._free_avatar(r.group_id) where id = r.id;
   end loop;
 end $$;
+
+-- swords earned before they started running out get the standard 10% from now
+update public.players p set sword_at = now(), sword_until = now() + greatest(interval '5 minutes', (g.deadline - now()) * 0.1)
+  from public.groups g where g.id = p.group_id and p.sword > 0 and p.sword_until is null and g.deadline > now();
