@@ -1276,7 +1276,8 @@ const ICONVAL={diamond:100,seven:75,crown:60,bar:50,barblue:50,bell:40,star:35,h
 const REEL=[['cherry',6],['lemon',6],['orange',5],['grapes',5],['bell',4],['bar',3],['seven',2],['diamond',1]];
 const TRIPLE={diamond:1000,seven:500,bar:250,bell:150,grapes:100,orange:80,cherry:80,lemon:60};
 function slotRoll(){const pick=()=>{let r=Math.random()*32;for(const[k,w]of REEL){if((r-=w)<0)return k}return'lemon'};return[pick(),pick(),pick()]}
-function slotPay(r){if(r[0]===r[1]&&r[1]===r[2])return TRIPLE[r[0]];if(r[0]===r[1]||r[0]===r[2])return ICONVAL[r[0]]*2;if(r[1]===r[2])return ICONVAL[r[1]]*2;return r.includes('cherry')?10:0}
+// slot wins are worth ten times the base table (matches the server)
+function slotPay(r){return 10*(r[0]===r[1]&&r[1]===r[2]?TRIPLE[r[0]]:r[0]===r[1]||r[0]===r[2]?ICONVAL[r[0]]*2:r[1]===r[2]?ICONVAL[r[1]]*2:r.includes('cherry')?10:0)}
 const FX=['glint','starburst','ring','glitter','pinkring','shower','burst','flare'];
 for(const n of [...[0,1,2,3,4,5,6,7].map(i=>'coin'+i),...ICONS.map(i=>'icon_'+i),...FX.map(i=>'fx_'+i)]){
   const im=new Image();im.onload=()=>{SPR[n]=im};im.onerror=()=>{};im.src='sprites/'+n+'.png';

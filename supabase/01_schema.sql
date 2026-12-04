@@ -1004,6 +1004,7 @@ begin
   elsif r2 = r3 then pay := public._icon_value(r2) * 2;
   elsif 'cherry' in (r1, r2, r3) then pay := 10;
   end if;
+  pay := pay * 10;   -- slot wins are worth ten times the table above
   update public.players set banked = banked + pay, slot_spins = slot_spins - 1 where id = p.id;
   if r1 = r2 and r2 = r3 then insert into public.events(group_id, kind, actor, amount) values (g.id, 'jackpot', p.id, pay); end if;
   return json_build_object('reels', json_build_array(r1, r2, r3), 'payout', pay, 'spins_left', p.slot_spins - 1, 'banked', round(p.banked + pay), 'shields', p.shields);
