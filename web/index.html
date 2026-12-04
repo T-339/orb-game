@@ -1299,7 +1299,7 @@ function faceHTML(m,cls){const c=cls?' class="'+cls+'"':'';
 const JOKER=new Image();JOKER.src='sprites/joker.png';
 function swordFlare(){const b=$('cashin');b.classList.add('sword');b.classList.remove('flare');void b.offsetWidth;b.classList.add('flare')}
 function swordGot(){ensureAudio();clang();setTimeout(clang,140);swordFlare();navigator.vibrate&&navigator.vibrate([40,40,120]);
-  pops.push({t:'SWORD!',col:'#dfe8f2',c:'Three of your suit',sub:'Your next catch will be parried',age:0})}
+}
 /* ---------- choosing a card ----------
    Pick a suit along the top, then one of its four cards. A card someone else has is greyed out with their name. */
 const AVP = { suit: null };
@@ -1450,7 +1450,10 @@ function threeOfAKind(d){
     for(let i=0;i<110;i++){const a=dir?(-Math.PI/2+dir*(0.25+Math.random()*0.6)):Math.random()*Math.PI*2,sp=dir?600+Math.random()*700:250+Math.random()*700;
       parts.push({x:sx,y:sy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-(dir?0:300),w:4+Math.random()*7,h:3+Math.random()*4,c:cols[i%cols.length],rot:Math.random()*6,vr:(Math.random()-.5)*20,life:1.8+Math.random()*1.2,age:0})}
   for(let k=0;k<40;k++)pot.tw.push({x:Math.random()*W,y:Math.random()*H*0.8,age:-Math.random()*1.2,big:true});
-  vegFx('win');pops.push({t:'+1000',col:'#39ff8c',c:'3 OF A KIND!',sub:'Three '+(d.n==='seven'?'7s':d.n+(d.n.endsWith('s')?'':'s'))+' in a row',age:0});
+  vegFx('win');
+  // three of your own suit with no sword yet: the sword is the news (the confetti stays, the 3-of-a-kind banner doesn't)
+  if(ONLINE&&ONLINE.me&&ONLINE.me.avatar&&avIcon(ONLINE.me.avatar)===d.n&&!mySword())pops.push({t:'SWORD!',col:'#dfe8f2',c:"You've earned a sword",sub:'',age:0});
+  else pops.push({t:'+1000',col:'#39ff8c',c:'3 OF A KIND!',sub:'Three '+(d.n==='seven'?'7s':d.n+(d.n.endsWith('s')?'':'s'))+' in a row',age:0});
   shake=0.45;navigator.vibrate&&navigator.vibrate([80,40,80,40,80,40,300]);
   fanfare();
 }
