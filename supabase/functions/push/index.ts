@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
       : ["ended", "started"].includes(e.kind) ? members
       : e.kind === "duel" ? [] // filled in below: only the challenged player
       : ["ended", "started", "truce", "truce_broken", "truce_over"].includes(e.kind) ? members
-      : ["cashed", "caught", "joined"].includes(e.kind) ? members.filter((id) => id !== e.actor)
+      : ["cashed", "caught", "joined", "parried"].includes(e.kind) ? members.filter((id) => id !== e.actor)
       : [];
     if (e.kind === "duel") {
       const { data: d } = await sb.from("duels").select("target").eq("challenger", e.actor).order("created_at", { ascending: false }).limit(1);
@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
     const more = others ? ` (+${others} more)` : "";
     let title = "", body = "";
     switch (kind) {
-      case "ended": title = "The round is over"; body = "Open Orb to see who won."; break;
+      case "ended": title = "The round is over"; body = "Open Spamly Wars to see who won."; break;
       case "started": title = "The game has started"; body = "Now try to forget about it."; break;
       case "exploded": title = "An orb was waiting for you"; body = "You didn't cash in for a while, so it went off and cost you some points. Orbs are secret until you cash in, so check in now and then."; break;
       case "caught": title = n > 1 ? `${n} players got caught` : `${nameOf(last.actor)} got caught`;
@@ -91,6 +91,7 @@ Deno.serve(async (req) => {
       case "truce_broken": title = `${nameOf(last.actor)} broke the truce!`; body = "They cashed in early and got docked." + more; break;
       case "truce_over": title = `${nameOf(last.actor)} won the truce`; body = "They held their nerve and cashed in first." + more; break;
       case "duel": title = "QUICKDRAW!"; body = `${nameOf(last.actor)} challenges you to a duel. Answer fast or lose the prize.`; break;
+      case "parried": title = `${nameOf(last.actor)} parried an orb!`; body = "Their sword blocked it, and now they get to fire back." + more; break;
       case "joined": title = n > 1 ? `${n} players joined` : `${nameOf(last.actor)} joined the game`; body = "Another player for the orb."; break;
     }
     for (const s of (subs ?? []).filter((s) => s.player === pid)) {

@@ -89,7 +89,9 @@ alter table public.players add column if not exists icon_run text;
 alter table public.players add column if not exists icon_run_n int not null default 0;
 -- shields from the slot machine: each one saves your pot once when someone else cashes in
 alter table public.players add column if not exists shields int not null default 0;
-alter table public.groups add column if not exists expected int;   -- how many players the lobby waits for before starting
+alter table public.groups add column if not exists expected int;
+alter table public.players add column if not exists avatar text;            -- card avatar, e.g. 'K_heart' (unique within a game)
+alter table public.players add column if not exists sword int not null default 0;   -- 0 or 1: parries the next catch   -- how many players the lobby waits for before starting
 alter table public.players add column if not exists shield_wear numeric not null default 0;   -- gust damage the current shield has soaked up
 -- heat: every cash-in adds 1, and it cools off over time. 1.5+ puts you in the hot seat, 2.5+ tilts your machine
 alter table public.players add column if not exists heat numeric not null default 0;
@@ -180,6 +182,33 @@ $$;
 
 -- ---------- joining ----------
 drop function if exists public.create_group(text, text, int);
+-- ---------- card avatars ----------
+-- 18 suits x King, Queen, Jack, Ace. Each suit is one of the game's icons ('bluebar' is the blue BAR icon 'barblue').
+create or replace function public._avatar_ok(a text) returns boolean language sql immutable as $$
+  select a ~ '^[KQJA]_(heart|clover|cherry|seven|grapes|lemon|orange|melon|coin|crown|diamond|bar|bluebar|bell|horseshoe|shield|sword|star)$'
+$$;
+create or replace function public._avatar_icon(a text) returns text language sql immutable as $$
+  select case split_part(a, '_', 2) when 'bluebar' then 'barblue' else split_part(a, '_', 2) end
+$$;
+create or replace function public._free_avatar(gid uuid) returns text language sql volatile as $$
+  select r || '_' || s from unnest(array['K','Q','J','A']) r,
+    unnest(array['heart','clover','cherry','seven','grapes','lemon','orange','melon','coin','crown','diamond','bar','bluebar','bell','horseshoe','shield','sword','star']) s
+   where not exists(select 1 from public.players p where p.group_id = gid and p.avatar = r || '_' || s)
+   order by random() limit 1
+$$;
+create or replace function public.set_avatar(p_avatar text) returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.players;
+begin
+  p := public._me();
+  if not public._avatar_ok(p_avatar) then raise exception 'unknown card'; end if;
+  if exists(select 1 from public.players where group_id = p.group_id and avatar = p_avatar and id <> p.id) then
+    raise exception 'someone else has that card';
+  end if;
+  update public.players set avatar = p_avatar where id = p.id;
+  insert into public.events(group_id, kind, actor) values (p.group_id, 'ready', p.id);   -- nudges everyone's lobby to refresh
+end $$;
+
 create or replace function public.create_group(p_group_name text, p_player_name text, p_minutes int default 10080)
 returns json language plpgsql security definer set search_path = public as $$
 declare uid uuid := auth.uid(); gid uuid; c text;
@@ -191,7 +220,7 @@ begin
   values (c, left(coalesce(nullif(trim(p_group_name), ''), 'Orb'), 40), uid, greatest(5, least(86400, coalesce(p_minutes, 10080))))
   returning id into gid;
   perform public._apply_speed(gid);
-  insert into public.players(id, group_id, name) values (uid, gid, left(trim(p_player_name), 24));
+  insert into public.players(id, group_id, name, avatar) values (uid, gid, left(trim(p_player_name), 24), public._free_avatar(gid));
   return json_build_object('code', c);
 end $$;
 
@@ -304,7 +333,7 @@ begin
   if not found then raise exception 'no game with that code'; end if;
   if g.deadline is not null and now() >= g.deadline then raise exception 'that game has finished'; end if;
   if (select count(*) from public.players where group_id = g.id) >= 5 then raise exception 'that game is full'; end if;
-  insert into public.players(id, group_id, name) values (uid, g.id, left(trim(p_player_name), 24));
+  insert into public.players(id, group_id, name, avatar) values (uid, g.id, left(trim(p_player_name), 24), public._free_avatar(g.id));
   insert into public.events(group_id, kind, actor) values (g.id, 'joined', uid);
   return json_build_object('code', g.code);
 end $$;
@@ -449,7 +478,7 @@ begin
   return json_build_object(
     'in_game', true,
     'now', now(),
-    'me', json_build_object('id', p.id, 'name', p.name, 'photo', p.photo_path,
+    'me', json_build_object('id', p.id, 'name', p.name, 'photo', p.photo_path, 'avatar', p.avatar, 'sword', p.sword,
       'banked', round(p.banked), 'pending', round(public._pending(p, g), 2),
       'inventory', p.inventory, 'can_fire', p.can_fire, 'ready', p.ready, 'slot_spins', p.slot_spins, 'shields', p.shields, 'shield_wear', round(p.shield_wear / greatest(1, g.pot_cap * 0.1), 2),
       'heat', round(public._heat(p, g), 3), 'cool_secs', public._cool_secs(g), 'seat', public._heat_seat(g), 'tilt', public._heat_tilt(g),
@@ -461,7 +490,7 @@ begin
       'ended', coalesce(now() >= g.deadline, false), 'rate', g.pot_rate, 'cap', g.pot_cap,
       'drain', g.drain_per_sec, 'penalty', g.wrong_penalty, 'is_admin', g.created_by = p.id, 'house_tray', round(g.house_tray), 'expected', g.expected),
     'duel', public._my_duel(p.id),
-    'members', (select json_agg(json_build_object('id', m.id, 'name', m.name, 'photo', m.photo_path, 'ready', m.ready, 'heat', round(public._heat(m, g), 2), 'hot', public._hot(m, g)) order by m.joined_at)
+    'members', (select json_agg(json_build_object('id', m.id, 'name', m.name, 'photo', m.photo_path, 'avatar', m.avatar, 'ready', m.ready, 'heat', round(public._heat(m, g), 2), 'hot', public._hot(m, g)) order by m.joined_at)
                 from public.players m where m.group_id = g.id));
 end $$;
 
@@ -520,6 +549,19 @@ begin
     select * into p from public.players where id = p.id;
   end if;
   select * into b from public.balls where target = p.id and status = 'waiting' order by created_at limit 1 for update;
+  if found and p.sword > 0 then
+    -- the sword parries: half the pot is still lost, the other half is banked on the spot, no ball game,
+    -- and you go straight to the Peggle board (with the usual breather afterwards)
+    update public.balls set status = 'solved', opened_at = now(), finished_at = now() where id = b.id;
+    update public.players set sword = 0, banked = banked + round(pend / 2), pending_base = 0, pending_since = now(), can_fire = true,
+           heat = 0, heat_at = now(), tilt_until = null,
+           immune_until = greatest(coalesce(immune_until, now()), now() + make_interval(secs => greatest(10, g.duration_minutes * 60 / 56.0)::int))
+     where id = p.id;
+    insert into public.events(group_id, kind, actor, amount) values (g.id, 'parried', p.id, round(pend / 2));
+    select * into p from public.players where id = p.id;
+    return json_build_object('caught', true, 'parried', true, 'ball_id', b.id, 'modifier', b.modifier, 'lost', round(pend / 2),
+                             'banked', round(p.banked), 'broke_truce', broke, 'won_truce', won);
+  end if;
   if found then
     update public.balls set status = 'playing', opened_at = now() where id = b.id;
     update public.players set pending_base = pend / 2, pending_since = now() where id = p.id;
@@ -684,7 +726,7 @@ begin
   select * into g from public.groups where id = p.group_id;
   if g.deadline is null or now() < g.deadline then raise exception 'the round is not over yet'; end if;
   perform public._snapshot(g.id);
-  return (select json_agg(json_build_object('id', id, 'name', name, 'photo', photo_path,
+  return (select json_agg(json_build_object('id', id, 'name', name, 'photo', photo_path, 'avatar', avatar,
             'score', round(coalesce(final_banked, banked))) order by coalesce(final_banked, banked) desc)
           from public.players where group_id = g.id);
 end $$;
@@ -719,6 +761,7 @@ begin
       union all select 'scavenger', true, actor, sum(amount) from ev where kind = 'scoop' group by actor
       union all select 'speed_demon', true, actor, -min(amount) from ev where kind = 'solved' group by actor
       union all select 'shield_wall', true, actor, count(*) from ev where kind = 'shielded' group by actor
+      union all select 'swordsman', true, actor, count(*) from ev where kind = 'parried' group by actor
       union all select 'jackpot', true, actor, max(amount) from ev where kind = 'jackpot' group by actor
       union all select 'peg_wizard', true, actor, max(amount) from ev where kind = 'peg' group by actor having max(amount) > 0
       union all select 'butterfingers', false, actor, count(*) from ev where kind = 'caught' group by actor
@@ -857,7 +900,7 @@ begin
          snapshot_done = false, ended_notified = false where id = gid;
   perform public._apply_speed(gid);
   update public.players set banked = 0, final_banked = null, pending_base = 0, pending_since = now(),
-         can_fire = false, inventory = '{}'::jsonb, immune_until = null, streak = 0, ready = false, slot_spins = 0, icon_run = null, icon_run_n = 0, shields = 0, shield_wear = 0, heat = 0, heat_at = null, tilt_until = null
+         can_fire = false, inventory = '{}'::jsonb, immune_until = null, streak = 0, ready = false, slot_spins = 0, icon_run = null, icon_run_n = 0, shields = 0, shield_wear = 0, sword = 0, heat = 0, heat_at = null, tilt_until = null
    where group_id = gid;
   insert into public.events(group_id, kind) values (gid, 'ready');
 end $$;
@@ -879,7 +922,8 @@ end $$;
 create or replace function public._icon_value(k text) returns int language sql immutable as $$
   select case k when 'diamond' then 100 when 'seven' then 75 when 'crown' then 60 when 'bar' then 50 when 'barblue' then 50
     when 'bell' then 40 when 'star' then 35 when 'horseshoe' then 30 when 'clover' then 30 when 'heart' then 25 when 'cherry' then 20
-    when 'melon' then 15 when 'grapes' then 15 when 'orange' then 10 when 'lemon' then 10 when 'coin' then 10 else 0 end
+    when 'melon' then 15 when 'grapes' then 15 when 'orange' then 10 when 'lemon' then 10 when 'coin' then 10
+    when 'shield' then 30 when 'sword' then 30 else 0 end
 $$;
 
 -- one reel: cherries and lemons common, diamonds rare (weights 6,6,5,5,4,3,2,1 out of 32)
@@ -910,11 +954,16 @@ begin
   update public.players set banked = banked + v, last_icon_at = now(),
     icon_run = case when triple then null else p_icon end, icon_run_n = case when triple then 0 else run end where id = p.id;
   if triple then insert into public.events(group_id, kind, actor, amount) values (g.id, 'jackpot', p.id, v); end if;
+  -- three of your own avatar's suit earns a sword (you can only hold one)
+  if triple and p.avatar is not null and p_icon = public._avatar_icon(p.avatar) and p.sword = 0 then
+    update public.players set sword = 1 where id = p.id;
+    insert into public.events(group_id, kind, actor) values (g.id, 'sword_won', p.id);
+  end if;
   if p.slot_spins = 0 and random() < 1.0 / 14 then
     update public.players set slot_spins = greatest(1, least(9, coalesce(p_pile, 0))) where id = p.id;
   end if;
   select * into p from public.players where id = p.id;
-  return json_build_object('points', v, 'slot_spins', p.slot_spins, 'banked', round(p.banked), 'run', case when triple then 3 else run end, 'triple', triple);
+  return json_build_object('points', v, 'slot_spins', p.slot_spins, 'banked', round(p.banked), 'run', case when triple then 3 else run end, 'triple', triple, 'sword', p.sword);
 end $$;
 
 create or replace function public.slot_spin() returns json
@@ -958,7 +1007,7 @@ update public.groups set wild_hours = 0.25 where wild_hours = 6;
 revoke all on all tables in schema public from anon, authenticated;
 grant select on public.events to authenticated;
 revoke execute on all functions in schema public from public, anon;
-grant execute on function public.awards(), public.set_expected(int), public.create_group(text, text, int), public.set_ready(boolean), public.start_now(), public.set_duration(int), public.reset_to_lobby(), public.duel_respond(boolean), public.duel_tap(), public.tap_icon(text, int), public.slot_spin(), public.join_group(text, text), public.leave_group(),
+grant execute on function public.awards(), public.set_expected(int), public.set_avatar(text), public.create_group(text, text, int), public.set_ready(boolean), public.start_now(), public.set_duration(int), public.reset_to_lobby(), public.duel_respond(boolean), public.duel_tap(), public.tap_icon(text, int), public.slot_spin(), public.join_group(text, text), public.leave_group(),
   public.set_profile(text, text), public.save_push(text, text, text), public.my_state(), public.cash_in(),
   public.finish_ball(uuid, numeric, int, numeric, jsonb), public.fire(uuid[], text, numeric), public.results(),
   public.admin_settings(jsonb), public._my_group() to authenticated;
@@ -973,3 +1022,10 @@ delete from public.balls b where b.status = 'waiting' and (
   select count(*) from public.balls o where o.group_id = b.group_id and o.status in ('waiting','playing')
      and (o.status = 'playing' or (o.created_at, o.id) < (b.created_at, b.id)))
   >= least(2, ceil((select count(*) from public.players p where p.group_id = b.group_id) / 2.0));
+
+-- anyone without a card (from before avatars) gets a free one
+do $$ declare r record; begin
+  for r in select id, group_id from public.players where avatar is null loop
+    update public.players set avatar = public._free_avatar(r.group_id) where id = r.id;
+  end loop;
+end $$;

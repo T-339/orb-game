@@ -136,6 +136,21 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
   background:#2a0716f2;border:1px solid #ff6b57;color:#ffd6cf;font:600 14px Rubik,sans-serif;box-shadow:0 0 18px #ff4a3a55;transition:transform .3s ease;pointer-events:none}
 .netbar.show{transform:translate(-50%,0)}.netbar i{width:9px;height:9px;border-radius:50%;background:#ff4a3a;box-shadow:0 0 8px #ff4a3a;animation:bulbchase 1s infinite}
 #notifui{z-index:32}
+.titleui .orb{position:relative}.titleui .orb canvas{position:absolute;left:50%;top:48.6%;width:61%;height:61%;transform:translate(-50%,-50%);border-radius:50%;mix-blend-mode:hard-light;pointer-events:none}
+.lmycard{display:flex;gap:12px;align-items:center;margin:6px 0 10px;padding:10px;border-radius:16px;background:#ffffff0d}
+.lmycard img{width:72px;height:72px;border-radius:14px;flex:none}.lmycard div{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.lmycard b{font:400 15px Bungee,Rubik,sans-serif;color:#ffd166}.lmycard span{font:500 13px Rubik,sans-serif;color:#e7d3f3}.lmycard button{margin:4px 0 0;min-height:38px}
+.avui{position:fixed;inset:0;z-index:31;display:none;flex-direction:column;background:#120310fa;padding:max(14px,env(safe-area-inset-top)) 12px 14px}
+.avui.show{display:flex}.avhead h2{margin:0;text-align:center;font:400 22px Bungee,Rubik,sans-serif;color:#ffd166}
+.avhead p{margin:6px 4px 10px;text-align:center;color:#e7d3f3;font:500 14px/1.35 Rubik,sans-serif}
+.avtabs{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 10px;scrollbar-width:none}.avtabs button{flex:none;width:46px;height:46px;min-height:0;padding:5px;margin:0;border-radius:12px}
+.avtabs button img{width:100%;height:100%;object-fit:contain}.avtabs button.on{box-shadow:0 0 0 3px #ffd166,0 0 14px #ffd16688}
+.avgrid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(2,1fr);gap:12px;align-content:start;padding:4px}
+.avgrid .av{position:relative;border-radius:18px;padding:0;margin:0;min-height:0;background:none;border:0;aspect-ratio:1}
+.avgrid .av img{width:100%;height:100%;border-radius:18px;display:block}.avgrid .av.mine{box-shadow:0 0 0 4px #ffd166,0 0 22px #ffd166aa}
+.avgrid .av.taken img{filter:grayscale(1) brightness(.45)}.avgrid .av em{position:absolute;left:0;right:0;bottom:8px;text-align:center;font:700 13px Rubik,sans-serif;color:#fff;text-shadow:0 1px 3px #000;font-style:normal}
+.avgrid .av b{position:absolute;left:0;right:0;top:40%;text-align:center;font:400 14px Bungee,sans-serif;color:#fff;text-shadow:0 2px 6px #000}
+#avClose{margin-top:10px}
 .lexp{display:flex;align-items:center;justify-content:center;gap:10px;margin:4px 0 6px;color:#e7d3f3;font:600 15px Rubik,sans-serif}
 .lexp button{width:38px;min-height:38px;padding:0;border-radius:50%;font:700 20px Rubik,sans-serif;margin:0}.lexp b{font:400 22px Bungee,sans-serif;color:#ffd166;min-width:20px;text-align:center}
 .lplayers li.empty .seat{opacity:.45}.lplayers li.empty .ph{background:#2a0a24;color:#ffd16699}
@@ -307,7 +322,7 @@ button.primary:active{transform:translateY(3px);box-shadow:0 0 0 3px #8a4a0c,0 2
 </div></div>
 <div class="titleui" id="titleui">
   <div class="marq" id="titleMarq"><div class="t1">SPAMLY</div><div class="t2">WARS</div></div>
-  <div class="orb" aria-hidden="true"></div>
+  <div class="orb" aria-hidden="true"><canvas id="orbFace" width="200" height="200"></canvas></div>
   <div class="tbtns"><button id="tPlay" class="primary">Play</button></div>
   <div class="ver" id="tVer"></div>
 </div>
@@ -341,7 +356,7 @@ button.primary:active{transform:translateY(3px);box-shadow:0 0 0 3px #8a4a0c,0 2
 <div class="joinui" id="joinui"><div class="card">
   <h1>Spamly Wars</h1><p style="text-align:center;color:var(--dim)">The family game you lose by remembering.</p>
   <label for="jname">Your name</label><input id="jname" maxlength="24" autocomplete="given-name">
-  <label for="jphoto">Your selfie (optional)</label><input type="file" id="jphoto" accept="image/*" capture="user">
+  <input type="file" id="jphoto" accept="image/*" hidden>
   <label for="jcode">Game code</label><input id="jcode" maxlength="6" autocapitalize="characters">
   <button id="jjoin" class="primary">Join game</button>
   <p class="or">or start a new one</p>
@@ -361,11 +376,14 @@ button.primary:active{transform:translateY(3px);box-shadow:0 0 0 3px #8a4a0c,0 2
   <p id="lgSpeed" class="lsmall"></p>
   <h2 class="lh">You</h2>
   <label for="lgMyName">Your name</label><input id="lgMyName" maxlength="24">
-  <div class="btns lbtns"><button id="lgPhoto">Selfie</button><button id="lgNotif">Notifications</button><button id="lgInstall">Install app</button></div>
+  <div class="lmycard"><img id="lgCardImg" alt=""><div><b id="lgCardName"></b><span>Three of your suit in a row earns a sword</span><button id="lgCard">Choose your card</button></div></div>
+  <div class="btns lbtns"><button id="lgNotif">Notifications</button><button id="lgInstall">Install app</button></div>
   <button id="lgReady" class="primary">I'm ready</button>
   <p id="lgStatus" class="lsmall" style="text-align:center"></p>
   <div class="btns lbtns"><button id="lgStart" hidden>Start now</button><button id="lgLeave">Leave</button></div>
 </div></div>
+<div class="avui" id="avui"><div class="avhead"><h2>Choose your card</h2><p>Your suit is your lucky icon: tap three of it in a row on the cash-in screen to earn a sword.</p>
+  <div class="avtabs" id="avTabs"></div></div><div class="avgrid" id="avGrid"></div><button id="avClose">Done</button></div>
 <div class="awardui" id="awardui"><div class="acard" id="acard"></div>
   <div class="adots" id="adots"></div><button id="aClose">Done</button></div>
 <div class="resultsui" id="resultsui"><div class="card">
@@ -1217,7 +1235,10 @@ function pegDraw(){
       const sg=ctx.createLinearGradient(0,g.laneTop,0,g.faceY);sg.addColorStop(0,'rgba(255,79,163,0)');sg.addColorStop(1,'rgba(255,79,163,'+sa+')');ctx.fillStyle=sg;
       ctx.beginPath();ctx.moveTo(fx-6,g.laneTop);ctx.lineTo(fx+6,g.laneTop);ctx.lineTo(fx+r*1.6,g.faceY+r);ctx.lineTo(fx-r*1.6,g.faceY+r);ctx.closePath();ctx.fill();ctx.restore();
       ctx.font='400 10px Bungee,Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillStyle='#ff8fd1';ctx.fillText('HOT SEAT',fx,g.faceY-r-4)}
-    drawFace(who,fx+wob,g.faceY,r,near||win);
+    if(who===0&&JOKER.complete&&JOKER.naturalWidth){   // your own lane: the Joker laughs at you
+      ctx.save();ctx.beginPath();ctx.arc(fx+wob,g.faceY,r,0,7);ctx.clip();ctx.drawImage(JOKER,fx+wob-r*1.08,g.faceY-r*1.08,r*2.16,r*2.16);ctx.restore();
+      ctx.lineWidth=3;ctx.strokeStyle='#ff6b57';ctx.beginPath();ctx.arc(fx+wob,g.faceY,r,0,7);ctx.stroke();
+    }else drawFace(who,fx+wob,g.faceY,r,near||win);
     ctx.fillStyle=who===0?'#ff6b57':'#f3e6ff';ctx.font='400 11px Bungee,Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='top';
     ctx.fillText(who===0?'YOU (BACKFIRE)':NAMES[who].toUpperCase(),fx,g.faceY+r+4);
   });
@@ -1245,8 +1266,8 @@ try{const sv=JSON.parse(localStorage.getItem('orbPot')||'null');
 function savePot(){try{localStorage.setItem('orbPot',JSON.stringify({bank:pot.bank,pend:pot.pend,shields:pot.shields||0,t:Date.now()}))}catch(e){}}
 const SLOPE=3;
 const SPR={};
-const ICONS=['seven','bell','lemon','cherry','bar','diamond','clover','barblue','melon','grapes','crown','horseshoe','star','orange','heart','coin'];
-const ICONVAL={diamond:100,seven:75,crown:60,bar:50,barblue:50,bell:40,star:35,horseshoe:30,clover:30,heart:25,cherry:20,melon:15,grapes:15,orange:10,lemon:10,coin:10};
+const ICONS=['seven','bell','lemon','cherry','bar','diamond','clover','barblue','melon','grapes','crown','horseshoe','star','orange','heart','coin','shield','sword'];
+const ICONVAL={diamond:100,seven:75,crown:60,bar:50,barblue:50,bell:40,star:35,horseshoe:30,clover:30,heart:25,cherry:20,melon:15,grapes:15,orange:10,lemon:10,coin:10,shield:30,sword:30};
 const REEL=[['cherry',6],['lemon',6],['orange',5],['grapes',5],['bell',4],['bar',3],['seven',2],['diamond',1]];
 const TRIPLE={diamond:1000,seven:500,bar:250,bell:150,grapes:100,orange:80,cherry:80,lemon:60};
 function slotRoll(){const pick=()=>{let r=Math.random()*32;for(const[k,w]of REEL){if((r-=w)<0)return k}return'lemon'};return[pick(),pick(),pick()]}
@@ -1256,6 +1277,69 @@ for(const n of [...[0,1,2,3,4,5,6,7].map(i=>'coin'+i),...ICONS.map(i=>'icon_'+i)
   const im=new Image();im.onload=()=>{SPR[n]=im};im.onerror=()=>{};im.src='sprites/'+n+'.png';
 }
 {const im=new Image();im.onload=()=>{SPR.icon_shield=im};im.src='sprites/icon_shield.png'}
+/* card avatars: 18 suits (each one of the game's icons) x King, Queen, Jack, Ace */
+const AV_SUITS=['heart','clover','cherry','seven','grapes','lemon','orange','melon','coin','crown','diamond','bar','bluebar','bell','horseshoe','shield','sword','star'];
+const AV_RANKS=['K','Q','J','A'],AV_RANKNAME={K:'King',Q:'Queen',J:'Jack',A:'Ace'};
+const AV_SUITNAME={bar:'BAR',bluebar:'blue BAR',seven:'sevens'};
+const avSrc=a=>'avatars/avatar_'+a+'.png';
+const avIcon=a=>{const s=(a||'').split('_')[1];return s==='bluebar'?'barblue':s};
+const AVIMG={};function avImg(a){if(!a)return null;if(!AVIMG[a]){const im=new Image();im.src=avSrc(a);AVIMG[a]=im}return AVIMG[a]}
+// a member's face as HTML: their card if they have one, else their photo, else their initial
+function faceHTML(m,cls){const c=cls?' class="'+cls+'"':'';
+  if(m&&m.avatar)return '<img'+c+' alt="" src="'+avSrc(m.avatar)+'">';
+  if(m&&m.photo&&photoCache[m.photo])return '<img'+c+' alt="" src="'+photoCache[m.photo].src+'">';
+  return '<span'+(cls?' class="'+cls+' ph"':' class="ph"')+'>'+esc(((m&&m.name)||'?')[0].toUpperCase())+'</span>'}
+const JOKER=new Image();JOKER.src='sprites/joker.png';
+function swordGot(){ensureAudio();clang();setTimeout(clang,140);pot.swordFx=1.6;navigator.vibrate&&navigator.vibrate([40,40,120]);
+  pops.push({t:'SWORD!',col:'#dfe8f2',c:'Three of your suit',sub:'Your next catch will be parried',age:0})}
+/* ---------- choosing a card ----------
+   Pick a suit along the top, then one of its four cards. A card someone else has is greyed out with their name. */
+const AVP = { suit: null };
+function avLabel(a) { const [r, s] = a.split('_'); return AV_RANKNAME[r] + ' of ' + (AV_SUITNAME[s] || s + (s.endsWith('s') ? '' : 's')); }
+function avPick() {
+  const mine = ONLINE && ONLINE.me && ONLINE.me.avatar;
+  AVP.suit = AVP.suit || (mine ? mine.split('_')[1] : 'heart');
+  $('avTabs').innerHTML = AV_SUITS.map(s => '<button data-s="' + s + '" class="' + (s === AVP.suit ? 'on' : '') + '" aria-label="' + s + '"><img alt="" src="sprites/icon_' + (s === 'bluebar' ? 'barblue' : s) + '.png"></button>').join('');
+  [...$('avTabs').children].forEach(b => b.onclick = () => { AVP.suit = b.dataset.s; avPick(); });
+  const taken = {}; for (const m of (ONLINE && ONLINE.members) || []) if (m.avatar && (!ONLINE.me || m.id !== ONLINE.me.id)) taken[m.avatar] = m.name;
+  $('avGrid').innerHTML = AV_RANKS.map(r => { const a = r + '_' + AVP.suit;
+    return '<button class="av' + (a === mine ? ' mine' : '') + (taken[a] ? ' taken' : '') + '" data-a="' + a + '"><img alt="' + avLabel(a) + '" src="' + avSrc(a) + '">' +
+      (taken[a] ? '<b>' + esc(taken[a]) + '</b>' : '') + '<em>' + avLabel(a) + '</em></button>'; }).join('');
+  [...$('avGrid').children].forEach(b => b.onclick = async () => {
+    if (b.classList.contains('taken')) { flash('Someone has that card', 1400); return; }
+    try { await rpc('set_avatar', { p_avatar: b.dataset.a }); if (ONLINE.me) ONLINE.me.avatar = b.dataset.a; await netRefresh(); avPick(); }
+    catch (e) { toast('Could not pick that card', e.message); }
+  });
+  $('avui').classList.add('show');
+  const on = $('avTabs').querySelector('.on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+$('avClose').onclick = () => $('avui').classList.remove('show');
+/* The Joker inside the title-screen orb: his face wrapped onto the sphere (bulging in the middle, squeezed at the
+   rim), tinted the orb's copper and faint, as if he's trapped inside the glass. He drifts slowly while the title shows. */
+const ORBF = { src: null, t: 0 };
+function orbFaceDraw(ts) {
+  const cv = $('orbFace'); if (!cv || !$('titleui').classList.contains('show')) { ORBF.raf = 0; return; }
+  ORBF.raf = requestAnimationFrame(orbFaceDraw);
+  if (!JOKER.complete || !JOKER.naturalWidth) return;
+  if (!ORBF.src) { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.drawImage(JOKER, 0, 0, 256, 256); ORBF.src = x.getImageData(0, 0, 256, 256).data; ORBF.out = cv.getContext('2d').createImageData(200, 200); }
+  if (ts - ORBF.t < 50) return; ORBF.t = ts;   // ~20 fps is plenty for a slow drift
+  const N = 200, R = N / 2, src = ORBF.src, o = ORBF.out.data, dx = Math.sin(ts / 2300) * 0.16, dy = Math.cos(ts / 3100) * 0.08;
+  for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
+    const k = (py * N + px) * 4, x = (px + 0.5 - R) / R, y = (py + 0.5 - R) / R, r = Math.hypot(x, y);
+    if (r >= 1) { o[k + 3] = 0; continue; }
+    const z = Math.sqrt(1 - r * r), f = r > 1e-4 ? Math.asin(r) / (Math.PI / 2) / r : 2 / Math.PI;   // sphere: magnified centre, squeezed rim
+    const u = (x * f * 1.08 + dx) * 0.5 + 0.5, v = (y * f * 1.08 + dy + 0.04) * 0.5 + 0.5;
+    if (u < 0 || u >= 1 || v < 0 || v >= 1) { o[k + 3] = 0; continue; }
+    const j = ((v * 256 | 0) * 256 + (u * 256 | 0)) * 4, a = src[j + 3] / 255, l = (src[j] * 0.3 + src[j + 1] * 0.55 + src[j + 2] * 0.15) / 255;
+    // copper tint: dark lines stay deep amber, light areas glow orange-gold
+    const c = Math.min(1, Math.max(0, (l - 0.18) * 1.5));
+    o[k] = 60 + c * 195; o[k + 1] = 22 + c * 150; o[k + 2] = 12 + c * 70;
+    o[k + 3] = a * (0.3 + 0.42 * Math.pow(z, 0.7)) * 255;
+  }
+  cv.getContext('2d').putImageData(ORBF.out, 0, 0);
+}
+function orbFaceStart() { if (!ORBF.raf) ORBF.raf = requestAnimationFrame(orbFaceDraw); }
+function mySword(){return ONLINE&&ONLINE.me?(ONLINE.me.sword|0):0}
 function myShields(){return ONLINE&&ONLINE.me?(ONLINE.me.shields|0):(pot.shields|0)}
 function clang(){
   if(!ac)return;
@@ -1426,6 +1510,7 @@ async function iconCollected(n,v,triple){
   if(ONLINE){
     try{const r=await rpc('tap_icon',{p_icon:n,p_pile:pot.icons.length});
       if(r.banked!=null)pot.bank=Number(r.banked);
+      if(r.sword>0&&ONLINE.me&&!(ONLINE.me.sword>0)){ONLINE.me.sword=1;swordGot()}
       if(r.slot_spins>0)openSlot(r.slot_spins);
     }catch(e){}
   }else{
@@ -1544,7 +1629,7 @@ function potStep(dt){
   for(const f of pot.flying){f.age+=dt;if(f.delay&&f.age<f.delay)continue;f.vy+=f.g*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.rot+=f.vr*dt}
   pot.flying=pot.flying.filter(f=>f.age<5&&f.y<H+60&&f.y>-120&&f.x>-80&&f.x<W+80);
   heatStep(dt);
-  pot.wind=Math.max(0,pot.wind-dt);pot.shieldFx=Math.max(0,(pot.shieldFx||0)-dt);
+  pot.wind=Math.max(0,pot.wind-dt);pot.shieldFx=Math.max(0,(pot.shieldFx||0)-dt);pot.swordFx=Math.max(0,(pot.swordFx||0)-dt);
   for(const n of pot.news)n.age+=dt;pot.news=pot.news.filter(n=>n.age<5);
   for(const ic of pot.icons)if(ic.fade!=null)ic.fade+=dt;pot.icons=pot.icons.filter(ic=>ic.fade==null||ic.fade<0.8);
   for(const g of pot.gone)g.age+=dt;pot.gone=pot.gone.filter(g=>g.age<0.35);
@@ -1613,6 +1698,11 @@ function potDraw(){
      x.shadowBlur=0;x.globalAlpha=0.5;x.font='700 16px Rubik,sans-serif';x.fillText('B A N K E D',cw/2,chh*0.6-fs*0.62);
      bankImg.key=key;bankImg.w=cw;bankImg.h=chh}
    ctx.drawImage(bankImg.c,0,by-bankImg.h*0.6,bankImg.w,bankImg.h)}
+  // the sword: a big faint blade behind the shield spot, slanted; it flares when earned or used
+  {const sw=mySword(),fx=Math.max(0,pot.swordFx||0);
+   if((sw>0||fx>0)&&SPR.icon_sword){const sz=Math.min(W*0.72,(G.ground-G.top)*0.72,320),sx=W/2,sy=G.top+(G.ground-G.top)*0.52;
+     ctx.save();ctx.globalAlpha=Math.min(0.6,(sw>0?0.2+Math.sin(now*1.1+1)*0.025:0)+fx*0.25);ctx.translate(sx,sy);   // the icon is already drawn on a slant
+     ctx.drawImage(SPR.icon_sword,-sz/2,-sz/2,sz,sz);ctx.restore()}}
   // shields: one big, faint shield in the background with the count inside; it flares when it blocks a gust
   {const n=myShields(),fx=Math.max(0,pot.shieldFx||0);
    if((n>0||fx>0)&&SPR.icon_shield){const sz=Math.min(W*0.58,(G.ground-G.top)*0.58,265),sx=W/2,sy=G.top+(G.ground-G.top)*0.52+Math.sin(now*0.8)*3;
@@ -2088,6 +2178,7 @@ document.addEventListener('pointerdown', backPush, true);
 function onBack() {
   const shut = id => { if ($(id).classList.contains('show')) { $(id).classList.remove('show'); return true; } return false; };
   if (CROP.close) { CROP.close(); return true; }
+  if ($('avui').classList.contains('show')) { $('avui').classList.remove('show'); return true; }
   if ($('awardui').classList.contains('show')) { awardsClose(); return true; }
   if ($('tipui').classList.contains('show')) { tipClose(); return true; }
   for (const id of ['howui', 'notifui', 'resultsui']) if (shut(id)) return true;
@@ -2148,7 +2239,7 @@ if(/[?&]lab/.test(location.search))window.__tip=()=>({q:TIP.q.map(t=>t.k),open:T
 function tipClose(){const cb=TIP.cb;TIP.cb=null;TIP.last=Date.now();if(cb)cb();TIP.open=null;$('tipui').classList.remove('show')}
 $('tipOk').onclick=tipClose;
 $('tipsAgain').onclick=()=>{try{localStorage.removeItem('orbTips')}catch(e){}flash('Tips will show again',1400)};
-function titleOpen(){
+function titleOpen(){setTimeout(orbFaceStart,50);
   const m=$('titleMarq');m.querySelectorAll('.tb').forEach(b=>b.remove());
   const n=26;for(let k=0;k<n;k++){const t=k/n,b=document.createElement('i');b.className='tb';const per=t*4,side=Math.floor(per),f=per-side;
     const [x,y]=side===0?[f*100,0]:side===1?[100,f*100]:side===2?[100-f*100,100]:[0,100-f*100];b.style.left=x+'%';b.style.top=y+'%';b.style.animationDelay=(-k*0.09)+'s';m.appendChild(b)}
@@ -2257,7 +2348,7 @@ async function netRefresh(first) {
   memberIds = [st.me.id, ...others.map(m => m.id)];
   NAMES.length = 0; NAMES.push('You', ...others.map(m => m.name));
   S.players = memberIds.length;
-  [st.me, ...others].forEach((m, i) => loadMemberPhoto(m.photo, i));
+  [st.me, ...others].forEach((m, i) => { if (m.avatar) photoImgs[i] = avImg(m.avatar); else loadMemberPhoto(m.photo, i); });
   const wasLobby = ONLINE.inLobby;
   ONLINE.inLobby = !st.group.started;
   if (!st.group.ended) ONLINE.endShown = false;
@@ -2369,6 +2460,17 @@ async function cashInOnline() {
   if (Number(r.broke_truce) > 0) { pops.push({ t: '-' + r.broke_truce, col: '#ff6b57', c: 'TRUCE BROKEN', sub: 'Everyone saw that', age: 0 }); shake = 0.3; }
   ONLINE.group.truce = null; renderTruce();
   heatResponse(r);
+  if (r.parried) {
+    // the sword blocks the catch: half the pot still goes, the other half is banked, no ball game, straight to the board
+    if (ONLINE.me) ONLINE.me.sword = 0;
+    pot.pend = 0; potClear('half'); ensureAudio(); clang(); setTimeout(clang, 120); noiseBurst(0.4, 2400, 600, 0.35); shake = 0.35; pot.swordFx = 2;
+    navigator.vibrate && navigator.vibrate([60, 40, 60, 40, 160]);
+    pops.push({ t: 'PARRY!', col: '#dfe8f2', c: 'Your sword blocked it', sub: fmtN(Number(r.lost)) + ' banked', age: 0 });
+    pot.bank = Number(r.banked); ONLINE.canFire = true;
+    // the price of the sword: a backfire board, with your own face on it
+    setTimeout(() => { pot.busy = false; potClear('none'); if (mode === 'pot') { armed = true; openPeg(null); } }, 1900);
+    return;
+  }
   if (r.caught) {
     pot.pend = Number(r.pending) * (r.resumed ? 1 : 2);
     if (!r.resumed) { pot.pend /= 2; potClear('half'); shake = 0.4; noiseBurst(0.5, 900, 200, 0.5); navigator.vibrate && navigator.vibrate([200, 80, 200]);
@@ -2544,7 +2646,7 @@ function renderLobby() {
   $('lgTitle').textContent = g.name;
   $('lgCode').textContent = g.code;
   $('lgPlayers').innerHTML = ONLINE.members.map(m => {
-    const im = m.photo && photoCache[m.photo] ? '<img alt="" src="' + photoCache[m.photo].src + '">' : '<span class="ph">' + esc((m.name || '?')[0].toUpperCase()) + '</span>';
+    const im = faceHTML(m);
     let bulbs = ''; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; bulbs += '<i class="bulb" style="left:' + (50 + Math.cos(a) * 46).toFixed(1) + '%;top:' + (50 + Math.sin(a) * 46).toFixed(1) + '%;animation-delay:' + (-k * 0.1).toFixed(2) + 's"></i>'; }
     return '<li class="' + (m.ready ? 'ready' : '') + '"><span class="seat">' + bulbs + im + '</span><span class="nm">' + esc(m.name) + (m.id === me.id ? ' (you)' : '') + '</span>' +
       (m.ready ? '<span class="st ok">Ready</span>' : '<span class="st wait">Waiting</span>') + '</li>';
@@ -2561,6 +2663,10 @@ function renderLobby() {
   $('lgSpeed').textContent = (admin ? '' : 'Chosen by whoever started the game. ') + 'Pots grow by about ' + fmtN(Number(g.rate) / 60) + ' a minute, with no limit' +
     '. An orb left too long goes off after ' + fmtMins(Number(g.stuck_hours) * 60) + '.' + (g.quiet ? ' No notifications 10pm to 8am.' : '');
   if (document.activeElement !== $('lgMyName')) $('lgMyName').value = me.name;
+  if (me.avatar) { $('lgCardImg').src = avSrc(me.avatar); $('lgCardName').textContent = avLabel(me.avatar); }
+  if ($('avui').classList.contains('show')) avPick();
+  // first time in this game's lobby: let them choose their card straight away
+  { const k = 'orbCardPicked_' + g.id; let done = '1'; try { done = localStorage.getItem(k); if (!done) localStorage.setItem(k, '1'); } catch (e) {} if (!done) setTimeout(avPick, 400); }
   $('lgNotif').hidden = !pushAskable() || $('notifBtn').hidden && localStorage.getItem('orbPushOK') === '1';
   $('lgInstall').hidden = matchMedia('(display-mode: standalone)').matches;
   $('lgReady').textContent = me.ready ? "Ready! (tap to undo)" : "I'm ready";
@@ -2596,7 +2702,7 @@ function lobbyExpected() { return Math.min(5, Math.max(2, ONLINE.members.length,
 async function setExpected(n) { try { await rpc('set_expected', { p_n: n }); await netRefresh(); } catch (e) { toast('Could not change it', e.message); } }
 $('lgExpDn').onclick = () => setExpected(lobbyExpected() - 1);
 $('lgExpUp').onclick = () => setExpected(lobbyExpected() + 1);
-$('lgPhoto').onclick = () => $('jphoto2').click();
+$('lgCard').onclick = () => avPick();
 $('lgNotif').onclick = () => notifAsk();
 $('lgInstall').onclick = () => $('installBtn').onclick();
 
@@ -2644,7 +2750,7 @@ function cropPhoto(file) {
 }
 const CROP = { close: null, join: null };
 if (/[?&]lab/.test(location.search)) window.__crop = cropPhoto;
-if (/[?&]lab/.test(location.search)) { window.__pot = () => ({ count: pot.count, pend: Math.round(pot.pend), busy: pot.busy, target: Math.floor(Math.min(pot.pend, pileCap()) / potGeo().cv) }); window.__potHack = (pend, busy, trim) => { pot.pend = pend; if (busy != null) pot.busy = busy; if (trim) potTrim(); }; }
+if (/[?&]lab/.test(location.search)) { window.__pot = () => ({ sword: mySword(), sprite: !!SPR.icon_sword, count: pot.count, pend: Math.round(pot.pend), busy: pot.busy, target: Math.floor(Math.min(pot.pend, pileCap()) / potGeo().cv) }); window.__potHack = (pend, busy, trim) => { pot.pend = pend; if (busy != null) pot.busy = busy; if (trim) potTrim(); }; }
 if (/[?&]lab/.test(location.search)) window.__icons = () => pot.icons.map(i => ({ n: i.n, x: Math.round(i.x), y: Math.round(i.y), vx: Math.round(i.vx || 0), vy: Math.round(i.vy || 0), vr: +(i.vr || 0).toFixed(2), rest: i.rest, surf: Math.round(pileSurf(i.x) - i.size * 0.3) }));
 
 async function uploadMyPhoto(blob) {
@@ -2726,8 +2832,7 @@ async function enablePush() {
 async function showResults(raise) {
   try {
     const rows = await rpc('results');
-    const face = r => { const m = (ONLINE.members || []).find(m => m.id === r.id), ph = m && m.photo && photoCache[m.photo];
-      return ph ? '<img class="face" alt="" src="' + ph.src + '">' : '<span class="face">' + esc((r.name || '?')[0].toUpperCase()) + '</span>'; };
+    const face = r => faceHTML(Object.assign({ name: r.name }, (ONLINE.members || []).find(m => m.id === r.id) || {}, r.avatar ? { avatar: r.avatar } : {}), 'face');
     const pl = (r, k) => r ? '<div class="pl p' + k + '">' + face(r) + '<span class="nm">' + esc(r.name) + (r.id === ONLINE.me.id ? ' (you)' : '') + '</span><span class="sc">' + fmtN(Number(r.score)) + '</span><div class="step">' + k + '</div></div>' : '<div class="pl"></div>';
     $('resultsList').innerHTML = '<div class="podium">' + pl(rows[1], 2) + pl(rows[0], 1) + pl(rows[2], 3) + '</div>' +
       rows.slice(3).map((r, i) => '<li><b>' + (i + 4) + '.</b> ' + esc(r.name) + (r.id === ONLINE.me.id ? ' (you)' : '') + '<span>' + fmtN(Number(r.score)) + '</span></li>').join('');
@@ -2757,6 +2862,7 @@ const AWARDS = {
   truce_taker:  ['Truce Taker', v => 'Won ' + v + (v == 1 ? ' truce' : ' truces'), 'neon_crown'],
   scavenger:    ['Scavenger', v => 'Scooped ' + fmtN(v) + ' from the house tray', 'icon_bar'],
   speed_demon:  ['Speed Demon', v => 'Cleared a ball game in ' + fmtDur(v), 'neon_star'],
+  swordsman:    ['Swordsman', v => 'Parried ' + v + (v == 1 ? ' catch' : ' catches') + ' with a sword', 'icon_sword'],
   shield_wall:  ['Shield Wall', v => 'Shields blocked ' + v + (v == 1 ? ' gust' : ' gusts'), 'icon_shield'],
   jackpot:      ['Jackpot!', v => 'Best icon payout: ' + fmtN(v), 'icon_seven'],
   peg_wizard:   ['Peggle Wizard', v => 'Best board: +' + fmtN(v), 'neon_sparkle'],
@@ -2785,8 +2891,7 @@ async function awardsOpen(first) {
 }
 function awardShow() {
   const a = AW.list[AW.i], [title, line, icon] = AWARDS[a.key];
-  const m = (ONLINE.members || []).find(m => m.id === a.id), ph = m && m.photo && photoCache[m.photo];
-  const face = ph ? '<img class="face" alt="" src="' + ph.src + '">' : '<span class="face">' + esc((a.name || '?')[0].toUpperCase()) + '</span>';
+  const face = faceHTML(Object.assign({ name: a.name }, (ONLINE.members || []).find(m => m.id === a.id) || {}), 'face');
   const c = $('acard'); c.className = 'acard ' + (a.good ? 'good' : 'bad');
   c.innerHTML = '<img class="ic" alt="" src="sprites/' + icon + '.png"><div class="tag">' + (a.good ? 'YAY!' : 'BOO!') + '</div>' + face +
     '<div class="who">' + esc(a.name) + (ONLINE.me && a.id === ONLINE.me.id ? ' (you)' : '') + '</div><h2>' + esc(title) + '</h2><p>' + esc(line(Number(a.value))) + '</p>';
@@ -2810,10 +2915,10 @@ function renderOnlineTune() {
   const el = $('onlineTune'); el.hidden = false;
   el.innerHTML = '<h2 style="margin-top:18px">This game</h2><p>Game code <b>' + esc(ONLINE.group.code) + '</b>' +
     (ONLINE.group.is_admin ? '. You started this game.' : '') + '</p><div class="btns">' +
-    '<button id="myPhotoBtn">Change my photo</button>' +
+    '<button id="myPhotoBtn">Change my card</button>' +
     (ONLINE.group.is_admin ? '<button id="restartBtn">Restart in the lobby</button>' : '') +
     '<button id="leaveBtn">Leave this game</button></div>';
-  $('myPhotoBtn').onclick = () => { $('drawer').classList.remove('open'); $('jphoto2').click(); };
+  $('myPhotoBtn').onclick = () => { $('drawer').classList.remove('open'); avPick(); };
   if (ONLINE.group.is_admin) $('restartBtn').onclick = async e => {
     if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'Tap again: everyone back to the lobby, scores reset'; return; }
     try { await rpc('reset_to_lobby'); $('drawer').classList.remove('open'); $('resultsui').classList.remove('show'); await netRefresh(); } catch (err) { toast('Could not restart', err.message); }
@@ -2851,7 +2956,7 @@ function labInit() {
   const now = labNow();
   LAB.g = { name: 'Test lab', code: 'LAB000', duration: 1440, started_at: null, deadline: null, truce: null, truce_at: null, truce_rate: null, cap: 1000, rate: 0, drain: 15, penalty: 50, stuck_hours: 0, immune_hours: 0, wild_hours: 0, quiet: false };
   const names = ['You', 'Ana', 'Ben', 'Cal', 'Dee'];
-  LAB.players = names.slice(0, 1 + LAB.opts.bots).map((n, i) => ({ id: i ? 'bot' + i : 'me', name: n, photo: null, banked: 0, base: 0, since: now, ready: i > 0, can_fire: false, inventory: {}, immune: 0, streak: 0, slot: 0, iconAt: 0, shields: 0 }));
+  LAB.players = names.slice(0, 1 + LAB.opts.bots).map((n, i) => ({ id: i ? 'bot' + i : 'me', name: n, photo: null, avatar: AV_RANKS[i % 4] + '_' + AV_SUITS[(i * 5 + 3) % 18], banked: 0, base: 0, since: now, ready: i > 0, can_fire: false, inventory: {}, immune: 0, streak: 0, slot: 0, iconAt: 0, shields: 0 }));
   LAB.balls = []; LAB.duels = []; labSpeed();
 }
 function labSpeed() { const g = LAB.g, d = g.duration / 60, r = Math.max(1000 / Math.max(d / 21, 0.5 / 60), 144000); g.rate = Math.round(r * 100) / 100; g.cap = Math.round(r * Math.max(d / 21, 0.5 / 60)); g.drain = Math.round(15 * g.cap / 10) / 100; g.penalty = Math.round(50 * g.cap / 1000); g.stuck = Math.round(200 * g.cap / 1000); g.wild_hours = Math.max(1 / 60, d / 672); g.stuck_hours = Math.max(1 / 60, d / 14); g.immune_hours = Math.max(1 / 60, d / 56); g.quiet = d >= 24; }
@@ -2927,6 +3032,9 @@ function labCashIn(pid) {
     if (tv < t) { broke = Math.round(Math.min(t, p.banked * 0.25)); p.banked = Math.max(0, p.banked - broke); labEvent('truce_broken', pid); } else { won = Math.round(tv); p.banked += won; labEvent('truce_over', pid); }
   }
   const b = LAB.balls.find(b => b.target === pid && b.status === 'waiting');
+  if (b && p.sword > 0) { b.status = 'solved'; p.sword = 0; p.banked += Math.round(pend / 2); p.base = 0; p.since = labNow(); p.can_fire = true; p.heat = 0; p.tilt = 0;
+    p.immune = Math.max(p.immune || 0, labNow() + Math.max(10, g.duration * 60 / 56) * 1000); labEvent('parried', pid);
+    return { caught: true, parried: true, ball_id: b.id, modifier: b.modifier, lost: Math.round(pend / 2), banked: Math.round(p.banked), broke_truce: broke, won_truce: won }; }
   if (b) { b.status = 'playing'; b.opened = labNow(); p.base = pend / 2; p.since = labNow(); labEvent('caught', pid);
     return { caught: true, resumed: false, ball_id: b.id, modifier: b.modifier, pending: Math.round(pend / 2 * 100) / 100, banked: Math.round(p.banked), broke_truce: broke, won_truce: won, heat: h1, cool_secs: labCool(), rang, tilt_left: labTiltLeft(p) }; }
   const spill = rang || wasT ? Math.round(pend * 0.3 * 100) / 100 : 0, scoop = h0 < 0.5 && !wasT ? (g.house_tray || 0) : 0;
@@ -2971,11 +3079,11 @@ const LABRPC = {
     const me = labP('me'), g = LAB.g; labDuelExpire();
     if (g.deadline && labNow() > g.deadline + 15 * 60000) labReset();
     return { in_game: true, now: new Date().toISOString(),
-      me: { id: 'me', name: me.name, photo: me.photo, banked: Math.round(me.banked), pending: Math.round(labPend(me) * 100) / 100, inventory: me.inventory, can_fire: me.can_fire, ready: me.ready, slot_spins: me.slot || 0, shields: me.shields || 0, shield_wear: Math.round((me.wear || 0) / (LAB.g.cap * 0.1) * 100) / 100, heat: Math.round(labHeat(me) * 1000) / 1000, cool_secs: labCool(), seat: labSeat(), tilt: labBell(), tilt_left: labTiltLeft(me) },
+      me: { id: 'me', name: me.name, photo: me.photo, avatar: me.avatar, sword: me.sword || 0, banked: Math.round(me.banked), pending: Math.round(labPend(me) * 100) / 100, inventory: me.inventory, can_fire: me.can_fire, ready: me.ready, slot_spins: me.slot || 0, shields: me.shields || 0, shield_wear: Math.round((me.wear || 0) / (LAB.g.cap * 0.1) * 100) / 100, heat: Math.round(labHeat(me) * 1000) / 1000, cool_secs: labCool(), seat: labSeat(), tilt: labBell(), tilt_left: labTiltLeft(me) },
       group: { id: 'lab', name: g.name, code: g.code, deadline: g.deadline ? new Date(g.deadline).toISOString() : null, started: !!g.started_at, duration: g.duration,
         truce: g.truce, truce_at: g.truce_at ? new Date(g.truce_at).toISOString() : null, truce_rate: g.truce_rate, stuck_hours: g.stuck_hours, quiet: g.quiet,
         ended: labEnded(), rate: g.rate, cap: g.cap, drain: g.drain, penalty: g.penalty, is_admin: true, house_tray: Math.round(g.house_tray || 0), expected: g.expected || null },
-      duel: labDuelState('me'), members: LAB.players.map(p => ({ id: p.id, name: p.name, photo: p.photo, ready: p.ready, heat: Math.round(labHeat(p) * 100) / 100, hot: labHot(p) })) };
+      duel: labDuelState('me'), members: LAB.players.map(p => ({ id: p.id, name: p.name, photo: p.photo, avatar: p.avatar, ready: p.ready, heat: Math.round(labHeat(p) * 100) / 100, hot: labHot(p) })) };
   },
   set_expected({ p_n }) { if (LAB.g.started_at) return; const n = LAB.players.length; LAB.g.expected = Math.min(5, Math.max(n, p_n || n)); if (n >= 2 && n >= LAB.g.expected && LAB.players.every(p => p.ready)) labStart(); },
   set_ready({ p_ready }) { if (LAB.g.started_at) return { started: true }; labP('me').ready = p_ready !== false; if (LAB.players.length >= Math.max(2, LAB.g.expected || 2) && LAB.players.every(p => p.ready)) { labStart(); return { started: true }; } return { started: false }; },
@@ -3006,13 +3114,15 @@ const LABRPC = {
     return labDuelState('me');
   },
   duel_tap() { return labDuelTap('me'); },
+  set_avatar({ p_avatar }) { if (LAB.players.some(p => p.id !== 'me' && p.avatar === p_avatar)) throw new Error('someone else has that card'); labP('me').avatar = p_avatar; },
   tap_icon({ p_icon, p_pile }) {
     const p = labP('me'); if (!LAB.g.started_at || labEnded() || labNow() - p.iconAt < 600) return { points: 0, slot_spins: p.slot || 0 };
     let v = ICONVAL[p_icon] || 0; p.runN = p.runK === p_icon ? (p.runN || 0) + 1 : 1; p.runK = p_icon;
     const triple = p.runN >= 3; if (triple) { v += 1000; p.runK = null; p.runN = 0; }
     p.banked += v; p.iconAt = labNow();
     if (!p.slot && Math.random() < (LAB.opts.slotChance ?? 1 / 14)) p.slot = Math.max(1, Math.min(9, p_pile || 0));
-    return { points: v, slot_spins: p.slot, banked: Math.round(p.banked), triple };
+    if (triple && p.avatar && p_icon === avIcon(p.avatar) && !p.sword) { p.sword = 1; labEvent('sword_won', 'me'); }
+    return { points: v, slot_spins: p.slot, banked: Math.round(p.banked), triple, sword: p.sword || 0 };
   },
   slot_spin() {
     const p = labP('me'); if (!(p.slot > 0)) throw new Error('no spins left'); if (labEnded()) { p.slot = 0; throw new Error('the round is over'); }
@@ -3026,7 +3136,7 @@ const LABRPC = {
     const val = { big_banker: cap * 3.2, spamalot: 41, patient: 5400, gale: cap * 12, escape: 9, sharpshooter: 3, truce_taker: 2, scavenger: cap * 0.6, speed_demon: 14,
       shield_wall: 2, jackpot: 1000, peg_wizard: cap * 0.3, butterfingers: 4, hot_head: 3, snooze: 2, wrecker: 1, punching_bag: cap * 7, big_ouch: cap * 2.4, lost_in_space: 212, grey_matter: cap * 0.2 };
     return Object.keys(val).map(k => { const p = pick(); return { key: k, good: !['butterfingers','hot_head','snooze','wrecker','punching_bag','big_ouch','lost_in_space','grey_matter'].includes(k), id: p.id, name: p.name, value: Math.round(val[k]) }; }); },
-  results() { if (!labEnded()) throw new Error('the round is not over yet'); return [...LAB.players].sort((a, b) => b.banked - a.banked).map(p => ({ id: p.id, name: p.name, photo: p.photo, score: Math.round(p.banked) })); },
+  results() { if (!labEnded()) throw new Error('the round is not over yet'); return [...LAB.players].sort((a, b) => b.banked - a.banked).map(p => ({ id: p.id, name: p.name, photo: p.photo, avatar: p.avatar, score: Math.round(p.banked) })); },
 };
 // the pretend server's timer: stuck orbs, wild orbs, bot players
 function labTick() {
@@ -3149,7 +3259,7 @@ function labClient() {
 /* ----- lab panel: jump anywhere, step through with Next, change every variable ----- */
 const labMods = new Set();
 function labEnsureStarted() { if (!LAB.g.started_at) labStart(); }
-function labCloseAll() { { const me = LAB.players && LAB.players.find(p => p.id === 'me'); if (me) { me.slot = 0; me.can_fire = false; } } $('slotui').classList.remove('show', 'jackpot'); slotState.spins = 0; for (const d of LAB.duels) if (d.status === 'pending' || d.status === 'armed') { d.status = 'void'; d.finished = labNow() - 20000; } for (const id of ['win', 'pegui', 'resultsui', 'lobbyui']) $(id).classList.remove('show'); for (const id of ['drawer', 'labpanel']) $(id).classList.remove('open'); if (ONLINE) { ONLINE.duel = null; } $('duelui').classList.remove('show', 'draw'); for (const id of ['titleui', 'howui', 'tipui']) $(id).classList.remove('show'); TIP.q = []; TIP.open = null; }
+function labCloseAll() { { const me = LAB.players && LAB.players.find(p => p.id === 'me'); if (me) { me.slot = 0; me.can_fire = false; } } $('slotui').classList.remove('show', 'jackpot'); slotState.spins = 0; for (const d of LAB.duels) if (d.status === 'pending' || d.status === 'armed') { d.status = 'void'; d.finished = labNow() - 20000; } for (const id of ['win', 'pegui', 'resultsui', 'lobbyui']) $(id).classList.remove('show'); for (const id of ['drawer', 'labpanel']) $(id).classList.remove('open'); if (ONLINE) { ONLINE.duel = null; } $('duelui').classList.remove('show', 'draw'); for (const id of ['titleui', 'howui', 'tipui', 'avui']) $(id).classList.remove('show'); TIP.q = []; TIP.open = null; }
 async function labGoPot() { labCloseAll(); ONLINE.endShown = false; await netRefresh(); goPot(); }
 function labMyBall(mod, status) {
   const me = labP('me'); LAB.balls.filter(b => b.target === 'me' && (b.status === 'waiting' || b.status === 'playing')).forEach(b => b.status = 'solved');
@@ -3172,6 +3282,9 @@ const LABJUMPS = [
   ['Quickdraw: bot challenges you', async () => { labEnsureStarted(); await labGoPot(); const me = labP('me'); LAB.duels.push({ id: 'duel' + Math.random().toString(36).slice(2), challenger: 'bot1', target: 'me', prize: Math.max(50, Math.round((labP('bot1').banked + me.banked) / 4)), status: 'pending', created: labNow() }); labEvent('duel', 'bot1'); }],
   ['Quickdraw: you challenge a bot', async () => { labEnsureStarted(); labCloseAll(); const me = labP('me'); me.can_fire = true; me.inventory.quickdraw = 1; await netRefresh(); openPeg('quickdraw'); }],
   ['Slot machine', async () => { labEnsureStarted(); await labGoPot(); labP('me').slot = Math.max(3, Math.min(9, pot.icons.length || 5)); await netRefresh(); }],
+  ['Give me a sword', async () => { labEnsureStarted(); labP('me').sword = 1; await labGoPot(); await netRefresh(); }],
+  ['Sword parries a catch', async () => { labEnsureStarted(); labP('me').sword = 1; labMyBall(null, 'waiting'); const me = labP('me'); me.base = Math.max(me.base, LAB.g.cap * 0.6); me.since = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 900); }],
+  ['Choose your card', async () => { labEnsureStarted(); await netRefresh(); avPick(); }],
   ['Give me a shield', async () => { labEnsureStarted(); labP('me').shields = (labP('me').shields || 0) + 1; await labGoPot(); await netRefresh(); }],
   ['Shield blocks a cash-in', async () => { labEnsureStarted(); const me = labP('me'); me.shields = Math.max(1, me.shields || 0); me.base = Math.max(me.base, LAB.g.cap * 0.5); me.since = labNow(); await labGoPot(); await netRefresh(); const b = labP('bot1'); b.base = 100; setTimeout(() => labCashIn('bot1'), 600); }],
   ['Get hot', async () => { labEnsureStarted(); LAB.balls.filter(b => b.target === 'me' && b.status === 'waiting').forEach(b => b.status = 'solved'); const me = labP('me'); me.base = Math.max(me.base, LAB.g.cap * 0.3); me.since = labNow(); me.heat = labSeat() - 0.6; me.heatAt = labNow(); await labGoPot(); await netRefresh(); setTimeout(cashIn, 500); }],

@@ -115,7 +115,7 @@ Output in `out/`:
 
 ## 5. Known limitations and open issues
 
-- **None of this art is in the game yet.** The Joker isn't in the backfire slot. Terry was offered that and hasn't given the go-ahead yet.
+- **In the game since 4 Dec:** card avatars (picked in the lobby, unique per game, `web/avatars/`), the Joker in the backfire lane and inside the title-screen orb (`web/sprites/joker.png`), and the sword icon (`web/sprites/icon_sword.png`).
 - The game still uses the 128 px `web/sprites/icon_*`. The sharper `hires/` versions haven't been swapped in, and there's no sword sprite in the game.
 - Small art nits Terry has seen and accepted for now:
   - BAR corner pips are a little small.
@@ -127,7 +127,7 @@ Output in `out/`:
 
 ## 6. Plans and reminders
 
-- **New mechanic:** Terry has an idea "grown from having our suits expanded out" that needs the sword. He hasn't described it yet, so ask him.
+- **Sword mechanic (built 4 Dec):** tap three of your own avatar's suit in a row to earn a sword (one at a time). If you're caught while holding it, it parries: half the pot is still lost, the other half is banked, there's no ball game, and you go straight to a backfire Peggle board (your own Joker lane on it). Players can share a suit but not a card. Tuning is left until it's been played.
 - **Sword choice:** he was offered a neon-tube version or a longer, slimmer blade and hasn't chosen.
 - Wire the art in when he says so:
   - the Joker in the backfire slot
