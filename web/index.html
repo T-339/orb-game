@@ -136,6 +136,11 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
   background:#2a0716f2;border:1px solid #ff6b57;color:#ffd6cf;font:600 14px Rubik,sans-serif;box-shadow:0 0 18px #ff4a3a55;transition:transform .3s ease;pointer-events:none}
 .netbar.show{transform:translate(-50%,0)}.netbar i{width:9px;height:9px;border-radius:50%;background:#ff4a3a;box-shadow:0 0 8px #ff4a3a;animation:bulbchase 1s infinite}
 #notifui{z-index:32}
+#cashin{position:relative;isolation:isolate;overflow:hidden}
+#cashin.sword::before{content:'';position:absolute;left:50%;top:50%;width:64%;aspect-ratio:1;transform:translate(-50%,-50%) rotate(45deg);
+  background:url(sprites/icon_sword.png) center/contain no-repeat;opacity:.3;z-index:-1;pointer-events:none}
+#cashin.sword.flare::before{animation:swordflare 1.6s ease-out}
+@keyframes swordflare{0%{opacity:1;filter:brightness(1.8)}100%{opacity:.3;filter:none}}
 .titleui .orb{position:relative}.titleui .orb canvas{position:absolute;left:50%;top:48.6%;width:61%;height:61%;transform:translate(-50%,-50%);border-radius:50%;mix-blend-mode:hard-light;pointer-events:none}
 .lmycard{display:flex;gap:12px;align-items:center;margin:6px 0 10px;padding:10px;border-radius:16px;background:#ffffff0d}
 .lmycard img{width:72px;height:72px;border-radius:14px;flex:none}.lmycard div{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
@@ -1240,7 +1245,7 @@ function pegDraw(){
       ctx.lineWidth=3;ctx.strokeStyle='#ff6b57';ctx.beginPath();ctx.arc(fx+wob,g.faceY,r,0,7);ctx.stroke();
     }else drawFace(who,fx+wob,g.faceY,r,near||win);
     ctx.fillStyle=who===0?'#ff6b57':'#f3e6ff';ctx.font='400 11px Bungee,Rubik,sans-serif';ctx.textAlign='center';ctx.textBaseline='top';
-    ctx.fillText(who===0?'YOU (BACKFIRE)':NAMES[who].toUpperCase(),fx,g.faceY+r+4);
+    ctx.fillText(who===0?'BACKFIRE':NAMES[who].toUpperCase(),fx,g.faceY+r+4);
   });
   // balls, with a short glowing trail
   for(const b of peg.balls){
@@ -1266,7 +1271,7 @@ try{const sv=JSON.parse(localStorage.getItem('orbPot')||'null');
 function savePot(){try{localStorage.setItem('orbPot',JSON.stringify({bank:pot.bank,pend:pot.pend,shields:pot.shields||0,t:Date.now()}))}catch(e){}}
 const SLOPE=3;
 const SPR={};
-const ICONS=['seven','bell','lemon','cherry','bar','diamond','clover','barblue','melon','grapes','crown','horseshoe','star','orange','heart','coin','shield','sword'];
+const ICONS=['seven','bell','lemon','cherry','bar','diamond','clover','barblue','melon','grapes','crown','horseshoe','star','orange','heart','coin'];
 const ICONVAL={diamond:100,seven:75,crown:60,bar:50,barblue:50,bell:40,star:35,horseshoe:30,clover:30,heart:25,cherry:20,melon:15,grapes:15,orange:10,lemon:10,coin:10,shield:30,sword:30};
 const REEL=[['cherry',6],['lemon',6],['orange',5],['grapes',5],['bell',4],['bar',3],['seven',2],['diamond',1]];
 const TRIPLE={diamond:1000,seven:500,bar:250,bell:150,grapes:100,orange:80,cherry:80,lemon:60};
@@ -1277,20 +1282,23 @@ for(const n of [...[0,1,2,3,4,5,6,7].map(i=>'coin'+i),...ICONS.map(i=>'icon_'+i)
   const im=new Image();im.onload=()=>{SPR[n]=im};im.onerror=()=>{};im.src='sprites/'+n+'.png';
 }
 {const im=new Image();im.onload=()=>{SPR.icon_shield=im};im.src='sprites/icon_shield.png'}
+{const im=new Image();im.onload=()=>{SPR.icon_sword=im};im.src='sprites/icon_sword.png'}
 /* card avatars: 18 suits (each one of the game's icons) x King, Queen, Jack, Ace */
-const AV_SUITS=['heart','clover','cherry','seven','grapes','lemon','orange','melon','coin','crown','diamond','bar','bluebar','bell','horseshoe','shield','sword','star'];
+// shield and sword have cards too, but they never drop as icons, so they can't be a player's suit
+const AV_SUITS=['heart','clover','cherry','seven','grapes','lemon','orange','melon','coin','crown','diamond','bar','bluebar','bell','horseshoe','star'];
 const AV_RANKS=['K','Q','J','A'],AV_RANKNAME={K:'King',Q:'Queen',J:'Jack',A:'Ace'};
 const AV_SUITNAME={bar:'BAR',bluebar:'blue BAR',seven:'sevens'};
 const avSrc=a=>'avatars/avatar_'+a+'.png';
 const avIcon=a=>{const s=(a||'').split('_')[1];return s==='bluebar'?'barblue':s};
-const AVIMG={};function avImg(a){if(!a)return null;if(!AVIMG[a]){const im=new Image();im.src=avSrc(a);AVIMG[a]=im}return AVIMG[a]}
+const AVIMG={};function avImg(a,board){if(!a)return null;const k=(board?'b:':'')+a;if(!AVIMG[k]){const im=new Image();im.src=board&&a[0]!=='A'?'avatars/board/avatar_'+a+'.png':avSrc(a);AVIMG[k]=im}return AVIMG[k]}
 // a member's face as HTML: their card if they have one, else their photo, else their initial
 function faceHTML(m,cls){const c=cls?' class="'+cls+'"':'';
   if(m&&m.avatar)return '<img'+c+' alt="" src="'+avSrc(m.avatar)+'">';
   if(m&&m.photo&&photoCache[m.photo])return '<img'+c+' alt="" src="'+photoCache[m.photo].src+'">';
   return '<span'+(cls?' class="'+cls+' ph"':' class="ph"')+'>'+esc(((m&&m.name)||'?')[0].toUpperCase())+'</span>'}
 const JOKER=new Image();JOKER.src='sprites/joker.png';
-function swordGot(){ensureAudio();clang();setTimeout(clang,140);pot.swordFx=1.6;navigator.vibrate&&navigator.vibrate([40,40,120]);
+function swordFlare(){const b=$('cashin');b.classList.add('sword');b.classList.remove('flare');void b.offsetWidth;b.classList.add('flare')}
+function swordGot(){ensureAudio();clang();setTimeout(clang,140);swordFlare();navigator.vibrate&&navigator.vibrate([40,40,120]);
   pops.push({t:'SWORD!',col:'#dfe8f2',c:'Three of your suit',sub:'Your next catch will be parried',age:0})}
 /* ---------- choosing a card ----------
    Pick a suit along the top, then one of its four cards. A card someone else has is greyed out with their name. */
@@ -1328,7 +1336,8 @@ function orbFaceDraw(ts) {
     const k = (py * N + px) * 4, x = (px + 0.5 - R) / R, y = (py + 0.5 - R) / R, r = Math.hypot(x, y);
     if (r >= 1) { o[k + 3] = 0; continue; }
     const z = Math.sqrt(1 - r * r), f = r > 1e-4 ? Math.asin(r) / (Math.PI / 2) / r : 2 / Math.PI;   // sphere: magnified centre, squeezed rim
-    const u = (x * f * 1.08 + dx) * 0.5 + 0.5, v = (y * f * 1.08 + dy + 0.04) * 0.5 + 0.5;
+    // his mouth (at 0.371, 0.539 of the picture) sits on the orb's centre; his face (cheek to cheek) spans two-thirds of it
+    const u = x * f * 0.4 + 0.371 + dx * 0.25, v = y * f * 0.4 + 0.539 + dy * 0.25;
     if (u < 0 || u >= 1 || v < 0 || v >= 1) { o[k + 3] = 0; continue; }
     const j = ((v * 256 | 0) * 256 + (u * 256 | 0)) * 4, a = src[j + 3] / 255, l = (src[j] * 0.3 + src[j + 1] * 0.55 + src[j + 2] * 0.15) / 255;
     // copper tint: dark lines stay deep amber, light areas glow orange-gold
@@ -1501,7 +1510,9 @@ function potTap(x,y){
   iconRun.n=iconRun.k===d.n?iconRun.n+1:1;iconRun.k=d.n;
   const triple=iconRun.n>=3;if(triple){iconRun.k=null;iconRun.n=0}
   pot.flo.push({x:d.x,y:d.y-10,t:'+'+v,age:0,big:v>=60});
-  if(iconRun.n===2)pot.flo.push({x:d.x,y:d.y-44,t:'2 in a row!',age:0,big:true});
+  // your own suit gets a quiet label next to the score (three in a row of it earns the sword)
+  const mineSuit=ONLINE&&ONLINE.me&&ONLINE.me.avatar&&avIcon(ONLINE.me.avatar)===d.n;
+  if(iconRun.n===2||mineSuit)pot.flo.push({x:d.x,y:d.y-44,t:mineSuit?(iconRun.n===2?'Your suit, 2 in a row!':'Your suit'):'2 in a row!',age:0,big:true});
   if(triple)threeOfAKind(d);pot.tw.push({x:d.x,y:d.y,age:0,big:true});
   navigator.vibrate&&navigator.vibrate(v>=60?[20,30,40]:20);if(v>=60)jingle();
   iconCollected(d.n,v,triple);
@@ -1698,11 +1709,7 @@ function potDraw(){
      x.shadowBlur=0;x.globalAlpha=0.5;x.font='700 16px Rubik,sans-serif';x.fillText('B A N K E D',cw/2,chh*0.6-fs*0.62);
      bankImg.key=key;bankImg.w=cw;bankImg.h=chh}
    ctx.drawImage(bankImg.c,0,by-bankImg.h*0.6,bankImg.w,bankImg.h)}
-  // the sword: a big faint blade behind the shield spot, slanted; it flares when earned or used
-  {const sw=mySword(),fx=Math.max(0,pot.swordFx||0);
-   if((sw>0||fx>0)&&SPR.icon_sword){const sz=Math.min(W*0.72,(G.ground-G.top)*0.72,320),sx=W/2,sy=G.top+(G.ground-G.top)*0.52;
-     ctx.save();ctx.globalAlpha=Math.min(0.6,(sw>0?0.2+Math.sin(now*1.1+1)*0.025:0)+fx*0.25);ctx.translate(sx,sy);   // the icon is already drawn on a slant
-     ctx.drawImage(SPR.icon_sword,-sz/2,-sz/2,sz,sz);ctx.restore()}}
+  $('cashin').classList.toggle('sword',mySword()>0);
   // shields: one big, faint shield in the background with the count inside; it flares when it blocks a gust
   {const n=myShields(),fx=Math.max(0,pot.shieldFx||0);
    if((n>0||fx>0)&&SPR.icon_shield){const sz=Math.min(W*0.58,(G.ground-G.top)*0.58,265),sx=W/2,sy=G.top+(G.ground-G.top)*0.52+Math.sin(now*0.8)*3;
@@ -2348,7 +2355,7 @@ async function netRefresh(first) {
   memberIds = [st.me.id, ...others.map(m => m.id)];
   NAMES.length = 0; NAMES.push('You', ...others.map(m => m.name));
   S.players = memberIds.length;
-  [st.me, ...others].forEach((m, i) => { if (m.avatar) photoImgs[i] = avImg(m.avatar); else loadMemberPhoto(m.photo, i); });
+  [st.me, ...others].forEach((m, i) => { if (m.avatar) photoImgs[i] = avImg(m.avatar, true); else loadMemberPhoto(m.photo, i); });
   const wasLobby = ONLINE.inLobby;
   ONLINE.inLobby = !st.group.started;
   if (!st.group.ended) ONLINE.endShown = false;
@@ -2463,7 +2470,7 @@ async function cashInOnline() {
   if (r.parried) {
     // the sword blocks the catch: half the pot still goes, the other half is banked, no ball game, straight to the board
     if (ONLINE.me) ONLINE.me.sword = 0;
-    pot.pend = 0; potClear('half'); ensureAudio(); clang(); setTimeout(clang, 120); noiseBurst(0.4, 2400, 600, 0.35); shake = 0.35; pot.swordFx = 2;
+    pot.pend = 0; potClear('half'); ensureAudio(); clang(); setTimeout(clang, 120); noiseBurst(0.4, 2400, 600, 0.35); shake = 0.35; swordFlare();
     navigator.vibrate && navigator.vibrate([60, 40, 60, 40, 160]);
     pops.push({ t: 'PARRY!', col: '#dfe8f2', c: 'Your sword blocked it', sub: fmtN(Number(r.lost)) + ' banked', age: 0 });
     pot.bank = Number(r.banked); ONLINE.canFire = true;
@@ -2956,7 +2963,7 @@ function labInit() {
   const now = labNow();
   LAB.g = { name: 'Test lab', code: 'LAB000', duration: 1440, started_at: null, deadline: null, truce: null, truce_at: null, truce_rate: null, cap: 1000, rate: 0, drain: 15, penalty: 50, stuck_hours: 0, immune_hours: 0, wild_hours: 0, quiet: false };
   const names = ['You', 'Ana', 'Ben', 'Cal', 'Dee'];
-  LAB.players = names.slice(0, 1 + LAB.opts.bots).map((n, i) => ({ id: i ? 'bot' + i : 'me', name: n, photo: null, avatar: AV_RANKS[i % 4] + '_' + AV_SUITS[(i * 5 + 3) % 18], banked: 0, base: 0, since: now, ready: i > 0, can_fire: false, inventory: {}, immune: 0, streak: 0, slot: 0, iconAt: 0, shields: 0 }));
+  LAB.players = names.slice(0, 1 + LAB.opts.bots).map((n, i) => ({ id: i ? 'bot' + i : 'me', name: n, photo: null, avatar: AV_RANKS[i % 4] + '_' + AV_SUITS[(i * 5 + 3) % AV_SUITS.length], banked: 0, base: 0, since: now, ready: i > 0, can_fire: false, inventory: {}, immune: 0, streak: 0, slot: 0, iconAt: 0, shields: 0 }));
   LAB.balls = []; LAB.duels = []; labSpeed();
 }
 function labSpeed() { const g = LAB.g, d = g.duration / 60, r = Math.max(1000 / Math.max(d / 21, 0.5 / 60), 144000); g.rate = Math.round(r * 100) / 100; g.cap = Math.round(r * Math.max(d / 21, 0.5 / 60)); g.drain = Math.round(15 * g.cap / 10) / 100; g.penalty = Math.round(50 * g.cap / 1000); g.stuck = Math.round(200 * g.cap / 1000); g.wild_hours = Math.max(1 / 60, d / 672); g.stuck_hours = Math.max(1 / 60, d / 14); g.immune_hours = Math.max(1 / 60, d / 56); g.quiet = d >= 24; }

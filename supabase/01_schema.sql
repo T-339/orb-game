@@ -185,14 +185,15 @@ drop function if exists public.create_group(text, text, int);
 -- ---------- card avatars ----------
 -- 18 suits x King, Queen, Jack, Ace. Each suit is one of the game's icons ('bluebar' is the blue BAR icon 'barblue').
 create or replace function public._avatar_ok(a text) returns boolean language sql immutable as $$
-  select a ~ '^[KQJA]_(heart|clover|cherry|seven|grapes|lemon|orange|melon|coin|crown|diamond|bar|bluebar|bell|horseshoe|shield|sword|star)$'
+  -- shield and sword never drop as icons, so they aren't offered as suits
+  select a ~ '^[KQJA]_(heart|clover|cherry|seven|grapes|lemon|orange|melon|coin|crown|diamond|bar|bluebar|bell|horseshoe|star)$'
 $$;
 create or replace function public._avatar_icon(a text) returns text language sql immutable as $$
   select case split_part(a, '_', 2) when 'bluebar' then 'barblue' else split_part(a, '_', 2) end
 $$;
 create or replace function public._free_avatar(gid uuid) returns text language sql volatile as $$
   select r || '_' || s from unnest(array['K','Q','J','A']) r,
-    unnest(array['heart','clover','cherry','seven','grapes','lemon','orange','melon','coin','crown','diamond','bar','bluebar','bell','horseshoe','shield','sword','star']) s
+    unnest(array['heart','clover','cherry','seven','grapes','lemon','orange','melon','coin','crown','diamond','bar','bluebar','bell','horseshoe','star']) s
    where not exists(select 1 from public.players p where p.group_id = gid and p.avatar = r || '_' || s)
    order by random() limit 1
 $$;
@@ -1025,7 +1026,7 @@ delete from public.balls b where b.status = 'waiting' and (
 
 -- anyone without a card (from before avatars) gets a free one
 do $$ declare r record; begin
-  for r in select id, group_id from public.players where avatar is null loop
+  for r in select id, group_id from public.players where avatar is null or not public._avatar_ok(avatar) loop
     update public.players set avatar = public._free_avatar(r.group_id) where id = r.id;
   end loop;
 end $$;
