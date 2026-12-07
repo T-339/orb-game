@@ -204,6 +204,17 @@ create or replace function public._has_sword(p public.players) returns boolean l
   select p.sword > 0 and coalesce(p.sword_until > now(), false)
 $$;
 
+-- sends a test notification to just this player, so they can see notifications really arrive
+create or replace function public.test_push() returns boolean
+language plpgsql security definer set search_path = public as $$
+declare p public.players;
+begin
+  p := public._me();
+  if not exists(select 1 from public.push_subs where player = p.id) then return false; end if;
+  insert into public.events(group_id, kind, actor) values (p.group_id, 'test_push', p.id);
+  return true;
+end $$;
+
 create or replace function public.set_avatar(p_avatar text) returns void
 language plpgsql security definer set search_path = public as $$
 declare p public.players;
@@ -1020,7 +1031,7 @@ update public.groups set wild_hours = 0.25 where wild_hours = 6;
 revoke all on all tables in schema public from anon, authenticated;
 grant select on public.events to authenticated;
 revoke execute on all functions in schema public from public, anon;
-grant execute on function public.awards(), public.set_expected(int), public.set_avatar(text), public.create_group(text, text, int), public.set_ready(boolean), public.start_now(), public.set_duration(int), public.reset_to_lobby(), public.duel_respond(boolean), public.duel_tap(), public.tap_icon(text, int), public.slot_spin(), public.join_group(text, text), public.leave_group(),
+grant execute on function public.awards(), public.set_expected(int), public.set_avatar(text), public.test_push(), public.create_group(text, text, int), public.set_ready(boolean), public.start_now(), public.set_duration(int), public.reset_to_lobby(), public.duel_respond(boolean), public.duel_tap(), public.tap_icon(text, int), public.slot_spin(), public.join_group(text, text), public.leave_group(),
   public.set_profile(text, text), public.save_push(text, text, text), public.my_state(), public.cash_in(),
   public.finish_ball(uuid, numeric, int, numeric, jsonb), public.fire(uuid[], text, numeric), public.results(),
   public.admin_settings(jsonb), public._my_group() to authenticated;

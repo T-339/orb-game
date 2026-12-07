@@ -77,7 +77,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .potgroup{color:#e9bfd9!important}.potbank{color:#ffe9b0}
 .toast{position:fixed;left:14px;right:14px;bottom:max(18px,env(safe-area-inset-bottom));background:radial-gradient(120% 140% at 50% 0%,#4a1030f2,#1e0614f2 70%);color:#f3e6ff;border:2px solid #e8b04a;border-radius:18px;padding:12px 16px 13px;box-shadow:0 0 0 3px #4a2406,0 0 22px #ff4fa355,0 10px 30px #000a;transform:translateY(170%);transition:transform .35s cubic-bezier(.2,1.3,.4,1);z-index:5;font-size:15px;text-align:center}
 .toast.show{transform:none}.toast b{display:block;font:400 15px/1.25 Bungee,Rubik,sans-serif;letter-spacing:.5px;color:#f6e6ff;text-shadow:0 0 6px #b44dff,0 0 14px #b44dffaa;margin-bottom:2px}
-.toast{background:#1c0630f2!important;border-color:#cf8bff!important;box-shadow:0 0 0 3px #3a0f5e,0 0 22px #b44dff88,0 10px 30px #000a!important;color:#ddb8ff!important;font-weight:600}
+.toast{z-index:45!important;background:#1c0630f2!important;border-color:#cf8bff!important;box-shadow:0 0 0 3px #3a0f5e,0 0 22px #b44dff88,0 10px 30px #000a!important;color:#ddb8ff!important;font-weight:600}
 .online .proto{display:none!important}
 body.lab .proto{display:revert!important}body.lab #windbtn{display:none!important}
 #labbar{position:fixed;right:0;top:42%;z-index:9}
@@ -136,6 +136,7 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
   background:#2a0716f2;border:1px solid #ff6b57;color:#ffd6cf;font:600 14px Rubik,sans-serif;box-shadow:0 0 18px #ff4a3a55;transition:transform .3s ease;pointer-events:none}
 .netbar.show{transform:translate(-50%,0)}.netbar i{width:9px;height:9px;border-radius:50%;background:#ff4a3a;box-shadow:0 0 8px #ff4a3a;animation:bulbchase 1s infinite}
 #notifui{z-index:32}
+#lgNotif.ok,#setNotif.ok{border-color:#39ff8c;color:#c8ffd9;box-shadow:0 0 12px #39ff8c55}
 #cashin{position:relative;isolation:isolate;overflow:hidden}
 #cashin.sword::before{content:'';position:absolute;left:50%;top:50%;width:64%;aspect-ratio:1;transform:translate(-50%,-50%) rotate(45deg);
   background:url(sprites/icon_sword.png) center/contain no-repeat;opacity:var(--swo,.3);z-index:-1;pointer-events:none}
@@ -2685,7 +2686,7 @@ function renderLobby() {
   if ($('avui').classList.contains('show')) avPick();
   // first time in this game's lobby: let them choose their card straight away
   { const k = 'orbCardPicked_' + g.id; let done = '1'; try { done = localStorage.getItem(k); if (!done) localStorage.setItem(k, '1'); } catch (e) {} if (!done) setTimeout(avPick, 400); }
-  $('lgNotif').hidden = !pushAskable() || $('notifBtn').hidden && localStorage.getItem('orbPushOK') === '1';
+  notifStatusShow();
   $('lgInstall').hidden = matchMedia('(display-mode: standalone)').matches;
   $('lgReady').textContent = me.ready ? "Ready! (tap to undo)" : "I'm ready";
   $('lgReady').classList.toggle('isready', !!me.ready);
@@ -2721,7 +2722,30 @@ async function setExpected(n) { try { await rpc('set_expected', { p_n: n }); awa
 $('lgExpDn').onclick = () => setExpected(lobbyExpected() - 1);
 $('lgExpUp').onclick = () => setExpected(lobbyExpected() + 1);
 $('lgCard').onclick = () => avPick();
-$('lgNotif').onclick = () => notifAsk();
+$('lgNotif').onclick = () => notifTap();
+// where notifications stand on this phone: 'on' (allowed and set up), 'blocked', 'ask' (never asked) or 'none' (can't)
+async function notifState() {
+  if (!pushOK()) return 'none';
+  if (Notification.permission === 'denied') return 'blocked';
+  try { const r = await navigator.serviceWorker.getRegistration(); if (r && await r.pushManager.getSubscription()) return 'on'; } catch (e) {}
+  return Notification.permission === 'granted' ? 'on' : 'ask';
+}
+const NOTIF_LABEL = { on: 'Notifications on ✓', blocked: 'Notifications blocked', ask: 'Turn on notifications', none: 'No notifications here' };
+async function notifStatusShow() {
+  const st = await notifState(); NOTIF.st = st;
+  $('lgNotif').hidden = st === 'none'; $('lgNotif').textContent = NOTIF_LABEL[st]; $('lgNotif').classList.toggle('ok', st === 'on');
+  const t = $('setNotif'); if (t) { t.textContent = NOTIF_LABEL[st]; t.classList.toggle('ok', st === 'on'); }
+}
+const NOTIF = { st: 'ask' };
+async function notifTap() {
+  const st = await notifState();
+  if (st === 'ask') return notifAsk();
+  if (st === 'blocked') return toast('Notifications are blocked', 'Your phone said no earlier. Open your phone\'s Settings, go to Apps, then Spamly Wars, then Notifications, and switch them on.');
+  if (st === 'none') return toast('No notifications here', 'This browser can\'t do notifications. The Spamly Wars app can.');
+  // on: send a real one from the server, so you can see it arrive
+  try { await pushCheck(); const ok = await rpc('test_push'); toast(ok ? 'Test sent' : 'Setting up…', ok ? 'A test notification should pop up on your phone within a minute.' : 'Your phone is still registering. Try again in a moment.'); }
+  catch (e) { toast('Could not send a test', e.message); }
+}
 $('lgInstall').onclick = () => $('installBtn').onclick();
 
 /* ----- joining ----- */
@@ -2818,7 +2842,7 @@ let pushSynced = false;
 async function pushCheck() {
   if (!pushOK()) { $('notifBtn').hidden = true; return; }
   $('notifBtn').hidden = !pushAskable();
-  if (pushAskable() && !LABMODE) { try { const r = await navigator.serviceWorker.getRegistration(); if (r && await r.pushManager.getSubscription()) { $('notifBtn').hidden = true; $('lgNotif').hidden = true; } } catch (e) {} }
+  if (pushAskable() && !LABMODE) { try { const r = await navigator.serviceWorker.getRegistration(); if (r && await r.pushManager.getSubscription()) { $('notifBtn').hidden = true; } } catch (e) {} }
   if (Notification.permission !== 'granted' || pushSynced || LABMODE) return;
   pushSynced = true;
   try {
@@ -2834,7 +2858,7 @@ async function enablePush() {
   try {
     const reg = await navigator.serviceWorker.register('sw.js');
     const perm = await Notification.requestPermission();
-    if (perm !== 'granted') { toast('Notifications are off', 'Allow them in your browser settings to hear when someone loses.'); return; }
+    if (perm !== 'granted') { notifStatusShow(); toast('Notifications are off', 'Your phone said no. To change that, open your phone\'s Settings, go to Apps, then Spamly Wars, then Notifications.'); return; }
     const key = await rpc('vapid_public');
     if (!key) throw new Error('the server is still setting up');
     await navigator.serviceWorker.ready;
@@ -2843,7 +2867,7 @@ async function enablePush() {
     await rpc('save_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
     try { localStorage.setItem('orbPushOK', '1'); } catch (e) {}
     $('notifBtn').hidden = true;
-    pushSynced = true; toast('Notifications on', 'Your phone will buzz when something happens to you.');
+    pushSynced = true; notifStatusShow(); toast('Notifications on ✓', 'Your phone will buzz when something happens to you. Tap Notifications in Settings any time to send yourself a test.');
   } catch (e) { toast('Could not turn on notifications', e.message); }
 }
 
@@ -2933,10 +2957,11 @@ function renderOnlineTune() {
   const el = $('onlineTune'); el.hidden = false;
   el.innerHTML = '<h2 style="margin-top:18px">This game</h2><p>Game code <b>' + esc(ONLINE.group.code) + '</b>' +
     (ONLINE.group.is_admin ? '. You started this game.' : '') + '</p><div class="btns">' +
-    '<button id="myPhotoBtn">Change my card</button>' +
+    '<button id="myPhotoBtn">Change my card</button><button id="setNotif">Notifications</button>' +
     (ONLINE.group.is_admin ? '<button id="restartBtn">Restart in the lobby</button>' : '') +
     '<button id="leaveBtn">Leave this game</button></div>';
   $('myPhotoBtn').onclick = () => { $('drawer').classList.remove('open'); avPick(); };
+  $('setNotif').onclick = () => notifTap(); notifStatusShow();
   if (ONLINE.group.is_admin) $('restartBtn').onclick = async e => {
     if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'Tap again: everyone back to the lobby, scores reset'; return; }
     try { await rpc('reset_to_lobby'); $('drawer').classList.remove('open'); $('resultsui').classList.remove('show'); await netRefresh(); } catch (err) { toast('Could not restart', err.message); }

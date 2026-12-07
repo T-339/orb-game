@@ -48,11 +48,11 @@ Deno.serve(async (req) => {
   for (const e of evs as Ev[]) {
     const g = groups?.find((x) => x.id === e.group_id);
     if (!g) { done.push(e.id); continue; }
-    if (isQuiet(g)) continue; // held until the morning
+    if (isQuiet(g) && e.kind !== "test_push") continue; // held until the morning (a test you asked for goes straight away)
     done.push(e.id);
     if (now - new Date(e.created_at).getTime() > STALE_MS && e.kind !== "ended") continue; // too old to matter
     const members = (players ?? []).filter((p) => p.group_id === e.group_id).map((p) => p.id);
-    const to: string[] = ["exploded", "shielded"].includes(e.kind) ? (e.actor ? [e.actor] : [])
+    const to: string[] = ["exploded", "shielded", "test_push"].includes(e.kind) ? (e.actor ? [e.actor] : [])
       : ["ended", "started"].includes(e.kind) ? members
       : e.kind === "duel" ? [] // filled in below: only the challenged player
       : ["ended", "started", "truce", "truce_broken", "truce_over"].includes(e.kind) ? members
@@ -81,6 +81,7 @@ Deno.serve(async (req) => {
     switch (kind) {
       case "ended": title = "The round is over"; body = "Open Spamly Wars to see who won."; break;
       case "started": title = "The game has started"; body = "Now try to forget about it."; break;
+      case "test_push": title = "Notifications are working"; body = "This is how Spamly Wars will tell you when something happens to you."; break;
       case "exploded": title = "An orb was waiting for you"; body = "You didn't cash in for a while, so it went off and cost you some points. Orbs are secret until you cash in, so check in now and then."; break;
       case "caught": title = n > 1 ? `${n} players got caught` : `${nameOf(last.actor)} got caught`;
         body = (n > 1 ? "They cashed in with orbs waiting." : "They cashed in with an orb waiting.") + more; break;
