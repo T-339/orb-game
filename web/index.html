@@ -2678,7 +2678,7 @@ function renderLobby() {
   $('lgExpUp').disabled = lobbyExpected() >= 5;
   const dur = Number(g.duration);
   $('lgDur').innerHTML = DURS.map(([m, l]) => '<button data-m="' + m + '" class="' + (m === dur ? 'on' : '') + '"' + (admin ? '' : ' disabled') + '>' + l + '</button>').join('');
-  $('lgSpeed').textContent = (admin ? '' : 'Chosen by whoever started the game. ') + 'Pots grow by about ' + fmtN(Number(g.rate) / 60) + ' a minute, with no limit' +
+  $('lgSpeed').textContent = (admin ? '' : 'Chosen by whoever started the game. ') + 'Pots fill at the same speed in every game, about ' + fmtN(Number(g.rate) / 60) + ' a minute, with no limit. The length sets the stakes: in this game a big pot is around ' + fmtN(Number(g.cap)) +
     '. An orb left too long goes off after ' + fmtMins(Number(g.stuck_hours) * 60) + '.' + (g.quiet ? ' No notifications 10pm to 8am.' : '');
   if (document.activeElement !== $('lgMyName')) $('lgMyName').value = me.name;
   if (me.avatar) { $('lgCardImg').src = avSrc(me.avatar); $('lgCardName').textContent = avLabel(me.avatar); }
