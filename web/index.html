@@ -2860,7 +2860,9 @@ async function pushCheck() {
 async function enablePush() {
   try {
     const reg = await navigator.serviceWorker.register('sw.js');
-    const perm = await Notification.requestPermission();
+    // some phones never answer from inside the app; after 10 s, explain instead of leaving the button doing nothing
+    const perm = await Promise.race([Notification.requestPermission(), new Promise(r => setTimeout(() => r('noanswer'), 10000))]);
+    if (perm === 'noanswer') { toast('Your phone didn\'t answer', 'Update the Spamly Wars app (ask for the new link), or switch notifications on in your phone\'s Settings, Apps, Spamly Wars, Notifications.'); return; }
     if (perm === 'granted') { try { localStorage.setItem('orbPushOK', '1'); } catch (e) {} notifStatusShow(); }
     if (perm !== 'granted') { notifStatusShow(); toast('Notifications are off', 'Your phone said no. To change that, open your phone\'s Settings, go to Apps, then Spamly Wars, then Notifications.'); return; }
     const key = await rpc('vapid_public');

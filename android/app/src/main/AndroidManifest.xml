@@ -50,6 +50,11 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/filepaths" />
         </provider>
 
+        <!-- Android 13+: lets the game's "Turn on notifications" show the phone's own Allow / Don't allow prompt for this app -->
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"
+            android:exported="false" />
+
         <!-- notification delegation: the game's web push notifications show as Spamly Wars notifications -->
         <service
             android:name="com.google.androidbrowserhelper.trusted.DelegationService"
