@@ -136,7 +136,8 @@ body.lab #labpanel,body.lab #drawer{top:0;max-height:none;border-radius:0;z-inde
   background:#2a0716f2;border:1px solid #ff6b57;color:#ffd6cf;font:600 14px Rubik,sans-serif;box-shadow:0 0 18px #ff4a3a55;transition:transform .3s ease;pointer-events:none}
 .netbar.show{transform:translate(-50%,0)}.netbar i{width:9px;height:9px;border-radius:50%;background:#ff4a3a;box-shadow:0 0 8px #ff4a3a;animation:bulbchase 1s infinite}
 #notifui{z-index:32}
-#lgNotif.ok,#setNotif.ok{border-color:#39ff8c;color:#c8ffd9;box-shadow:0 0 12px #39ff8c55}
+#lgNotif.ok,#setNotif.ok,#notifBtn.ok,#nYes.ok{border-color:#39ff8c;box-shadow:0 0 12px #39ff8c55}
+.tick{color:#39ff8c;font-weight:900;text-shadow:0 0 8px #39ff8c;margin-left:4px}
 #cashin{position:relative;isolation:isolate;overflow:hidden}
 #cashin.sword::before{content:'';position:absolute;left:50%;top:50%;width:64%;aspect-ratio:1;transform:translate(-50%,-50%) rotate(45deg);
   background:url(sprites/icon_sword.png) center/contain no-repeat;opacity:var(--swo,.3);z-index:-1;pointer-events:none}
@@ -2730,15 +2731,17 @@ async function notifState() {
   try { const r = await navigator.serviceWorker.getRegistration(); if (r && await r.pushManager.getSubscription()) return 'on'; } catch (e) {}
   return Notification.permission === 'granted' ? 'on' : 'ask';
 }
-const NOTIF_LABEL = { on: 'Notifications on ✓', blocked: 'Notifications blocked', ask: 'Turn on notifications', none: 'No notifications here' };
+const NOTIF_LABEL = { on: 'Turn on notifications ✓', blocked: 'Turn on notifications', ask: 'Turn on notifications', none: 'Turn on notifications' };
+// counts as on once this phone has said yes (some phones inside the app never report it back, so we remember it too)
+const notifOnHere = () => { try { return localStorage.getItem('orbPushOK') === '1'; } catch (e) { return false; } };
 async function notifStatusShow() {
-  const st = await notifState(); NOTIF.st = st;
-  $('lgNotif').hidden = st === 'none'; $('lgNotif').textContent = NOTIF_LABEL[st]; $('lgNotif').classList.toggle('ok', st === 'on');
-  const t = $('setNotif'); if (t) { t.textContent = NOTIF_LABEL[st]; t.classList.toggle('ok', st === 'on'); }
+  let st = await notifState(); if (notifOnHere() && st !== 'blocked') st = 'on'; NOTIF.st = st;
+  for (const b of [$('lgNotif'), $('setNotif'), $('notifBtn'), $('nYes')]) if (b) { b.innerHTML = st === 'on' ? 'Turn on notifications <span class="tick">✓</span>' : 'Turn on notifications'; b.classList.toggle('ok', st === 'on'); }
+  $('lgNotif').hidden = st === 'none';
 }
 const NOTIF = { st: 'ask' };
 async function notifTap() {
-  const st = await notifState();
+  let st = await notifState(); if (notifOnHere() && st !== 'blocked') st = 'on';
   if (st === 'ask') return notifAsk();
   if (st === 'blocked') return toast('Notifications are blocked', 'Your phone said no earlier. Open your phone\'s Settings, go to Apps, then Spamly Wars, then Notifications, and switch them on.');
   if (st === 'none') return toast('No notifications here', 'This browser can\'t do notifications. The Spamly Wars app can.');
@@ -2841,8 +2844,8 @@ const pushAskable = () => pushOK() && Notification.permission === 'default';
 let pushSynced = false;
 async function pushCheck() {
   if (!pushOK()) { $('notifBtn').hidden = true; return; }
-  $('notifBtn').hidden = !pushAskable();
-  if (pushAskable() && !LABMODE) { try { const r = await navigator.serviceWorker.getRegistration(); if (r && await r.pushManager.getSubscription()) { $('notifBtn').hidden = true; } } catch (e) {} }
+  $('notifBtn').hidden = false; notifStatusShow();
+
   if (Notification.permission !== 'granted' || pushSynced || LABMODE) return;
   pushSynced = true;
   try {
@@ -2858,6 +2861,7 @@ async function enablePush() {
   try {
     const reg = await navigator.serviceWorker.register('sw.js');
     const perm = await Notification.requestPermission();
+    if (perm === 'granted') { try { localStorage.setItem('orbPushOK', '1'); } catch (e) {} notifStatusShow(); }
     if (perm !== 'granted') { notifStatusShow(); toast('Notifications are off', 'Your phone said no. To change that, open your phone\'s Settings, go to Apps, then Spamly Wars, then Notifications.'); return; }
     const key = await rpc('vapid_public');
     if (!key) throw new Error('the server is still setting up');
@@ -2866,7 +2870,6 @@ async function enablePush() {
     const j = sub.toJSON();
     await rpc('save_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
     try { localStorage.setItem('orbPushOK', '1'); } catch (e) {}
-    $('notifBtn').hidden = true;
     pushSynced = true; notifStatusShow(); toast('Notifications on ✓', 'Your phone will buzz when something happens to you. Tap Notifications in Settings any time to send yourself a test.');
   } catch (e) { toast('Could not turn on notifications', e.message); }
 }
@@ -2975,7 +2978,7 @@ function renderOnlineTune() {
 $('jjoin').onclick = () => doJoin(false);
 $('jcreate').onclick = () => doJoin(true);
 $('inviteBtn').onclick = invite;
-$('notifBtn').onclick = () => notifAsk();
+$('notifBtn').onclick = () => notifTap();
 function notifAsk() { $('notifui').classList.add('show'); try { localStorage.setItem('orbNotifAsked', '1'); } catch (e) {} }
 $('nYes').onclick = async () => { $('notifui').classList.remove('show'); await enablePush(); if (ONLINE && ONLINE.inLobby) renderLobby(); };
 $('nNo').onclick = () => $('notifui').classList.remove('show');
