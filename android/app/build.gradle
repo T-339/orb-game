@@ -8,11 +8,11 @@ def vc = (System.getenv('VERSION_CODE') ?: '1') as int
 
 android {
     namespace 'uk.t339.spamlywars'
-    compileSdk 34
+    compileSdk 36
     defaultConfig {
         applicationId 'uk.t339.spamlywars'
         minSdk 21
-        targetSdk 34
+        targetSdk 36
         versionCode vc
         versionName "1.0.${vc}"
     }

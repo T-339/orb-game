@@ -1,6 +1,6 @@
 # Spamly Wars: handover note
 
-Read this first in any new chat about the orb game. It describes how things are now. Last updated 4 Dec 2026, after the card art session.
+Read this first in any new chat about the orb game. It describes how things are now. Last updated 16 Dec 2026 (Play Store prep).
 
 ## 1. What this is
 
@@ -21,6 +21,8 @@ Spamly Wars (the repo is still called `orb-game`) is Terry's family phone game, 
 | Android app (a Trusted Web Activity around the live site) | `android/` |
 | Live game | https://t-339.github.io/orb-game/ |
 | Android download | https://github.com/T-339/orb-game/releases/download/apk/SpamlyWars.apk |
+| Google Play app bundle (upload this in Play Console) | https://github.com/T-339/orb-game/releases/download/apk/SpamlyWars.aab |
+| Privacy policy (for the Play listing) | https://t-339.github.io/orb-game/privacy.html (`web/privacy.html`) |
 | **Card deck, avatars, Joker, hi-res icons** | **`art/cards/`** (see below) |
 
 Secrets: only the repository secret `SUPABASE_ACCESS_TOKEN`. It is used by `deploy.yml`, and its value is never written down here.
@@ -126,6 +128,8 @@ Output in `out/`:
 - Before the Play Store release, check that Gemini's terms allow commercial use of the images. They were made on the free plan.
 
 ## 6. Plans and reminders
+
+- **Google Play (16 Dec 2026):** the app now targets Android 16 (API 36, AGP 8.10.1, Gradle 8.11.1) and `apk.yml` also builds `SpamlyWars.aab`, signed with the same key as the family APK (it acts as the Play upload key). After Play App Signing is set up, add Google's app-signing SHA-256 to https://t-339.github.io/.well-known/assetlinks.json (repo T-339/T-339.github.io), or the Play version shows a browser bar. Play installs and sideloaded installs have different signatures, so the family uninstalls the APK and installs from Play. Keep `web/privacy.html` accurate if data collection changes (for example when selfies are removed). Release plan and earning: project note `claude/spamly-wars-knowledge.md` in the Moneyme project.
 
 - **Sword mechanic (built 4 Dec):** tap three of your own avatar's suit in a row to earn a sword (one at a time). If you're caught while holding it, it parries: half the pot is still lost, the other half is banked, there's no ball game, and you go straight to a backfire Peggle board (your own Joker lane on it). Players can share a suit but not a card. Tuning is left until it's been played.
 - **Sword choice:** he was offered a neon-tube version or a longer, slimmer blade and hasn't chosen.

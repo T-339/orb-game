@@ -2,6 +2,7 @@ name: apk
 
 # Builds the Spamly Wars Android app (a Trusted Web Activity around the live game) and publishes it as
 # https://github.com/T-339/orb-game/releases/download/apk/SpamlyWars.apk
+# plus the Google Play app bundle: https://github.com/T-339/orb-game/releases/download/apk/SpamlyWars.aab
 # The app loads the live site, so game updates never need a new APK; rebuild only when android/ changes.
 
 on:
@@ -30,7 +31,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
 
       # The signing key lives in two repo secrets (KEYSTORE_B64, KEYSTORE_PASS). Without them, stop: an APK signed
       # with any other key couldn't update the family's installs and would fail the site's assetlinks check.
@@ -51,7 +52,7 @@ jobs:
       - name: Build
         env:
           VERSION_CODE: ${{ github.run_number }}
-        run: gradle -p android assembleRelease --no-daemon --stacktrace
+        run: gradle -p android assembleRelease bundleRelease --no-daemon --stacktrace
 
       - name: Publish
         env:
@@ -63,3 +64,6 @@ jobs:
           gh release view apk >/dev/null 2>&1 || gh release create apk --title "Spamly Wars (Android app)" --notes "$NOTES"
           gh release edit apk --notes "$NOTES"
           gh release upload apk SpamlyWars.apk --clobber
+          # the app bundle for Google Play (upload this one in Play Console; the APK is for sideloading)
+          cp android/app/build/outputs/bundle/release/app-release.aab SpamlyWars.aab
+          gh release upload apk SpamlyWars.aab --clobber
