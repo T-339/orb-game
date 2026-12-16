@@ -1,4 +1,4 @@
--- Supabase platform pieces: secrets table, photo storage, live events, timers.
+-- Supabase platform pieces: secrets table, live events, timers.
 -- __REF__ is replaced with the project ref by the deploy workflow.
 
 create extension if not exists pg_cron;
@@ -20,25 +20,13 @@ language sql stable security definer set search_path = public as $$
 $$;
 grant execute on function public.vapid_public() to anon, authenticated;
 
--- ---------- photos: each player writes <their id>.jpg; players see their own group's photos ----------
-insert into storage.buckets(id, name, public) values ('photos', 'photos', false) on conflict (id) do nothing;
-
-create or replace function public._photo_ok(p_name text) returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists(select 1 from public.players me join public.players them on them.group_id = me.group_id
-                where me.id = auth.uid() and them.id::text || '.jpg' = p_name)
-$$;
-grant execute on function public._photo_ok(text) to authenticated;
-
+-- ---------- photos: removed 16 Dec 2026 (no selfies; card avatars only) ----------
+-- The deploy workflow empties and deletes the old 'photos' bucket through the Storage API.
 drop policy if exists "orb photo insert" on storage.objects;
 drop policy if exists "orb photo update" on storage.objects;
 drop policy if exists "orb photo read" on storage.objects;
-create policy "orb photo insert" on storage.objects for insert to authenticated
-  with check (bucket_id = 'photos' and name = auth.uid()::text || '.jpg');
-create policy "orb photo update" on storage.objects for update to authenticated
-  using (bucket_id = 'photos' and name = auth.uid()::text || '.jpg');
-create policy "orb photo read" on storage.objects for select to authenticated
-  using (bucket_id = 'photos' and public._photo_ok(name));
+drop function if exists public._photo_ok(text);
+update public.players set photo_path = null where photo_path is not null;
 
 -- ---------- live events in the app ----------
 do $$ begin

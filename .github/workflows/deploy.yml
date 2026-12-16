@@ -47,6 +47,24 @@ jobs:
           printf "insert into public.app_secrets values ('vapid_public', '%s'), ('vapid_private', '%s') on conflict (key) do nothing;" "$PUB" "$PRIV" > /tmp/v.sql
           q /tmp/v.sql
 
+      # Selfies were removed on 16 Dec 2026: empty and delete the old photos bucket (does nothing once it's gone).
+      - name: Remove stored photos
+        run: |
+          SK=$(curl -sS --fail-with-body "https://api.supabase.com/v1/projects/$REF/api-keys?reveal=true" -H "Authorization: Bearer $TOKEN" \
+            | jq -r '(map(select(.name == "service_role"))[0].api_key) // (map(select(.type == "secret"))[0].api_key)')
+          if [ -z "$SK" ] || [ "$SK" = "null" ]; then echo "::error::Could not read the service key"; exit 1; fi
+          echo "::add-mask::$SK"
+          B="https://$REF.supabase.co/storage/v1/bucket/photos"
+          code=$(curl -sS -o /tmp/b.json -w '%{http_code}' "$B" -H "Authorization: Bearer $SK" -H "apikey: $SK")
+          if [ "$code" = "200" ]; then
+            curl -sS --fail-with-body -X POST "$B/empty" -H "Authorization: Bearer $SK" -H "apikey: $SK" > /dev/null
+            sleep 5
+            curl -sS --fail-with-body -X DELETE "$B" -H "Authorization: Bearer $SK" -H "apikey: $SK" > /dev/null
+            echo "photos bucket emptied and deleted"
+          else
+            echo "no photos bucket (HTTP $code), nothing to remove"
+          fi
+
       - name: Turn on guest sign-in
         run: |
           curl -sS --fail-with-body -X PATCH "https://api.supabase.com/v1/projects/$REF/config/auth" \
